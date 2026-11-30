@@ -1,0 +1,35 @@
+{
+  "name": "@petstudio/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "@convex-dev/better-auth": "0.13.1",
+    "@petstudio/backend": "workspace:*",
+    "@petstudio/domain": "workspace:*",
+    "@tanstack/react-router": "1.170.46",
+    "better-auth": "1.7.29",
+    "convex": "1.51.0",
+    "lucide-react": "1.84.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@babel/core": "7.29.0",
+    "@rolldown/plugin-babel": "0.3.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/babel__core": "7.20.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "babel-plugin-react-compiler": "1.0.0",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.0"
+  }
+}

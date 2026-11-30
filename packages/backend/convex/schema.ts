@@ -1,0 +1,307 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+export const spec = v.object({
+  width: v.number(),
+  height: v.number(),
+  unit: v.union(v.literal("in"), v.literal("cm")),
+  pets: v.number(),
+  people: v.number(),
+  decorations: v.array(v.string()),
+  prohibitions: v.array(v.string()),
+});
+export const arrangement = v.object({
+  summaryZh: v.string(),
+  requirements: v.array(v.object({ text: v.string(), sourceMessageId: v.string() })),
+  assumptions: v.array(v.string()),
+  upgrades: v.array(v.string()),
+  subjects: v.array(
+    v.object({
+      id: v.string(),
+      kind: v.union(v.literal("pet"), v.literal("person")),
+      description: v.string(),
+      assetIds: v.array(v.string()),
+      primaryAssetId: v.string(),
+      reason: v.string(),
+    }),
+  ),
+  referenceAssetIds: v.array(v.string()),
+  exclusions: v.array(v.object({ assetId: v.string(), reason: v.string() })),
+  prohibitions: v.array(v.string()),
+  placement: v.array(v.string()),
+});
+export const orderStatus = v.union(
+  v.literal("waiting"),
+  v.literal("arranging"),
+  v.literal("generating"),
+  v.literal("ready"),
+  v.literal("submitted"),
+  v.literal("error"),
+);
+export const candidateStatus = v.union(
+  v.literal("queued"),
+  v.literal("generating"),
+  v.literal("completed"),
+  v.literal("failed"),
+);
+export const sendStatus = v.union(
+  v.literal("queued"),
+  v.literal("creating"),
+  v.literal("attaching"),
+  v.literal("submitting"),
+  v.literal("accepted"),
+  v.literal("confirmed"),
+  v.literal("failed"),
+  v.literal("unknown"),
+);
+export const orderFields = {
+  workspace: v.string(),
+  shop: v.string(),
+  externalId: v.string(),
+  number: v.string(),
+  customerEmail: v.string(),
+  note: v.string(),
+  updatedAt: v.number(),
+  status: orderStatus,
+  error: v.optional(v.string()),
+};
+export const artworkFields = {
+  workspace: v.string(),
+  orderId: v.id("orders"),
+  lineItemId: v.string(),
+  unitIndex: v.number(),
+  title: v.string(),
+  rawOptions: v.string(),
+  spec: v.union(spec, v.null()),
+  status: orderStatus,
+  error: v.optional(v.string()),
+  latestSnapshot: v.optional(v.id("snapshots")),
+  latestBatch: v.optional(v.id("batches")),
+  selectedCandidate: v.optional(v.id("candidates")),
+  operatorNotes: v.optional(v.string()),
+  customerApproval: v.union(v.literal("pending"), v.literal("confirmed")),
+  updatedAt: v.number(),
+};
+export const messageFields = {
+  workspace: v.string(),
+  orderId: v.id("orders"),
+  account: v.string(),
+  externalId: v.string(),
+  conversationId: v.string(),
+  internetMessageId: v.string(),
+  replyTo: v.array(v.string()),
+  from: v.string(),
+  to: v.array(v.string()),
+  subject: v.string(),
+  original: v.string(),
+  text: v.string(),
+  receivedAt: v.number(),
+  relevant: v.boolean(),
+};
+export const assetFields = {
+  workspace: v.string(),
+  orderId: v.id("orders"),
+  storageId: v.id("_storage"),
+  previewId: v.optional(v.id("_storage")),
+  hash: v.string(),
+  name: v.string(),
+  contentType: v.string(),
+  size: v.number(),
+  width: v.number(),
+  height: v.number(),
+  sources: v.array(v.object({ messageId: v.id("messages"), attachmentId: v.string() })),
+};
+export const snapshotFields = {
+  workspace: v.string(),
+  artworkId: v.id("artworks"),
+  hash: v.string(),
+  spec,
+  assetIds: v.array(v.id("assets")),
+  messageIds: v.array(v.id("messages")),
+  notes: v.string(),
+  arrangement: v.optional(arrangement),
+  arrangePrompt: v.string(),
+  composePrompt: v.string(),
+  promptVersion: v.number(),
+  model: v.string(),
+};
+export const batchFields = {
+  workspace: v.string(),
+  artworkId: v.id("artworks"),
+  snapshotId: v.id("snapshots"),
+  requestKey: v.string(),
+  state: v.union(
+    v.literal("arranging"),
+    v.literal("generating"),
+    v.literal("ready"),
+    v.literal("error"),
+  ),
+  error: v.optional(v.string()),
+  createdAt: v.number(),
+};
+export const candidateFields = {
+  workspace: v.string(),
+  artworkId: v.id("artworks"),
+  batchId: v.id("batches"),
+  label: v.union(v.literal("A"), v.literal("B"), v.literal("C")),
+  status: candidateStatus,
+  attempts: v.number(),
+  runId: v.optional(v.string()),
+  storageId: v.optional(v.id("_storage")),
+  previewId: v.optional(v.id("_storage")),
+  contentHash: v.optional(v.string()),
+  model: v.optional(v.string()),
+  prompt: v.optional(v.string()),
+  providerId: v.optional(v.string()),
+  startedAt: v.optional(v.number()),
+  finishedAt: v.optional(v.number()),
+  error: v.optional(v.string()),
+};
+export const settingsFields = {
+  workspace: v.string(),
+  defaultReply: v.string(),
+  arrangePrompt: v.string(),
+  composePrompt: v.string(),
+  promptVersion: v.number(),
+  maxConcurrency: v.number(),
+  maxAttempts: v.number(),
+  syncEnabled: v.boolean(),
+  mode: v.union(v.literal("live"), v.literal("test")),
+};
+export const sendFields = {
+  workspace: v.string(),
+  artworkId: v.id("artworks"),
+  batchId: v.id("batches"),
+  candidateId: v.id("candidates"),
+  sourceMessageId: v.id("messages"),
+  sourceExternalId: v.string(),
+  connectionId: v.id("connections"),
+  recipients: v.array(v.string()),
+  subject: v.string(),
+  imageHash: v.string(),
+  previewId: v.id("_storage"),
+  body: v.string(),
+  intentKey: v.string(),
+  dedupeKey: v.string(),
+  status: sendStatus,
+  draftId: v.optional(v.string()),
+  providerId: v.optional(v.string()),
+  runId: v.optional(v.string()),
+  attachmentId: v.optional(v.string()),
+  error: v.optional(v.string()),
+  createdAt: v.number(),
+  submittedAt: v.optional(v.number()),
+  confirmedAt: v.optional(v.number()),
+  reconciledAt: v.optional(v.number()),
+};
+export const connectionFields = {
+  workspace: v.string(),
+  provider: v.union(v.literal("shopify"), v.literal("microsoft")),
+  account: v.string(),
+  sealed: v.string(),
+  enabled: v.boolean(),
+  lastSuccess: v.optional(v.number()),
+  lastError: v.optional(v.string()),
+  cursor: v.optional(v.string()),
+  watermark: v.number(),
+};
+export const orderDoc = v.object({
+  _id: v.id("orders"),
+  _creationTime: v.number(),
+  ...orderFields,
+});
+export const artworkDoc = v.object({
+  _id: v.id("artworks"),
+  _creationTime: v.number(),
+  ...artworkFields,
+});
+export const messageDoc = v.object({
+  _id: v.id("messages"),
+  _creationTime: v.number(),
+  ...messageFields,
+});
+export const assetDoc = v.object({
+  _id: v.id("assets"),
+  _creationTime: v.number(),
+  ...assetFields,
+});
+export const snapshotDoc = v.object({
+  _id: v.id("snapshots"),
+  _creationTime: v.number(),
+  ...snapshotFields,
+});
+export const batchDoc = v.object({
+  _id: v.id("batches"),
+  _creationTime: v.number(),
+  ...batchFields,
+});
+export const candidateDoc = v.object({
+  _id: v.id("candidates"),
+  _creationTime: v.number(),
+  ...candidateFields,
+});
+export const sendDoc = v.object({
+  _id: v.id("sendAttempts"),
+  _creationTime: v.number(),
+  ...sendFields,
+});
+export const connectionDoc = v.object({
+  _id: v.id("connections"),
+  _creationTime: v.number(),
+  ...connectionFields,
+});
+export const settingsDoc = v.object({
+  _id: v.id("settings"),
+  _creationTime: v.number(),
+  ...settingsFields,
+});
+export default defineSchema({
+  members: defineTable({ subject: v.string(), workspace: v.string(), name: v.string() }).index(
+    "by_subject",
+    ["subject"],
+  ),
+  orders: defineTable(orderFields)
+    .index("by_identity", ["workspace", "shop", "externalId"])
+    .index("by_workspace", ["workspace", "updatedAt"]),
+  artworks: defineTable(artworkFields)
+    .index("by_order", ["orderId"])
+    .index("by_item", ["orderId", "lineItemId", "unitIndex"])
+    .index("by_status", ["workspace", "status"]),
+  messages: defineTable(messageFields)
+    .index("by_external", ["workspace", "account", "externalId"])
+    .index("by_order", ["orderId", "receivedAt"]),
+  assets: defineTable(assetFields)
+    .index("by_hash", ["orderId", "hash"])
+    .index("by_order", ["orderId"]),
+  snapshots: defineTable(snapshotFields).index("by_artwork_hash", ["artworkId", "hash"]),
+  batches: defineTable(batchFields)
+    .index("by_artwork", ["artworkId", "createdAt"])
+    .index("by_request", ["artworkId", "requestKey"]),
+  candidates: defineTable(candidateFields)
+    .index("by_batch", ["batchId"])
+    .index("by_status", ["status"]),
+  settings: defineTable(settingsFields).index("by_workspace", ["workspace"]),
+  connections: defineTable(connectionFields).index("by_workspace_provider", [
+    "workspace",
+    "provider",
+  ]),
+  sendAttempts: defineTable(sendFields)
+    .index("by_intent", ["workspace", "intentKey"])
+    .index("by_dedupe", ["workspace", "dedupeKey"])
+    .index("by_artwork", ["artworkId", "createdAt"])
+    .index("by_status", ["status"]),
+  syncRuns: defineTable({
+    workspace: v.string(),
+    state: v.union(v.literal("running"), v.literal("completed"), v.literal("failed")),
+    startedAt: v.number(),
+    finishedAt: v.optional(v.number()),
+    error: v.optional(v.string()),
+    imported: v.number(),
+  }).index("by_workspace", ["workspace", "startedAt"]),
+  oauthStates: defineTable({
+    workspace: v.string(),
+    stateHash: v.string(),
+    verifier: v.string(),
+    expiresAt: v.number(),
+    used: v.boolean(),
+  }).index("by_state", ["stateHash"]),
+});

@@ -1,0 +1,129 @@
+# PetStudio
+
+A composition and email reply workspace for Uncle Pet Museum. Shopify supplies purchased portrait specifications; customers reply with photos through the existing Outlook email flow. PetStudio groups the material, automatically schedules three reference-based compositions, and lets the operator select an image, edit an English reply, and click Send once.
+
+**Current verification:** the application runs against a real local Convex backend with Better Auth. Unit/Convex tests and the Web build have been executed. Shopify fields and an Outlook inline photo were inspected through authorized chat connectors. Independent production credentials, a live three-image model run, a named test-mailbox send, GitHub publication and cloud deployment are still required. Synthetic fixtures are explicitly labelled and are not evidence of AI generation. See [verification](docs/VERIFICATION.md) for the latest exact results.
+
+## Product flow
+
+1. Click **同步订单**, or enable bounded five-minute incremental sync in Settings.
+2. Shopify and related customer messages pass through the same import pipeline. Photos are stored privately and content-deduplicated. Available purchased specifications and photos automatically create an immutable snapshot and exactly three independent candidate jobs. There is no review/confirm-before-generation state.
+3. View A/B/C first. Each candidate reports its own queued/generating/completed/failed state. A failed candidate can be retried independently, within a configured limit. Open an image to compare reference photos.
+4. Choose a completed candidate. Selection never sends email. The source message, actual Reply-To recipient, subject, selected thumbnail and editable text are visible beside Send.
+5. Click **发送回复与所选图片**. The server freezes the intent and runs linked Graph createReply → final body → image attachment → send. No second confirmation or manual Outlook draft step is required. Submitted, confirmed-sent-record, failed and unknown are separate states. Customer approval remains a separate pending business state.
+6. Below the images and reply, inspect purchased specs, original/Chinese requirements, photo correspondence, provenance and adopted assumptions. Add corrections and generate another batch while retaining history.
+
+The exact initial reply is:
+
+> I’d suggest this composition 👍🏻 It will look really beautiful when it’s painted, and the overall effect will be great. Would this be okay with you? 😊❤️
+
+Editing changes only the current reply. **保存为默认回复** is a separate operation for future replies. An active editor is local state: image selection, template edits from another client and realtime subscriptions do not replace its text.
+
+## Stack and structure
+
+| Path                      | Responsibility                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web`                | React 19, Vite, TanStack Router, Tailwind CSS, Chinese studio UI                                                          |
+| `apps/mobile`             | Expo SDK 58, Expo Router, React Native, Better Auth/SecureStore, native order/selection/reply screens                     |
+| `packages/backend/convex` | Better Auth, authorization, indexed data, private Storage, transactional import/generation/send state, scheduler and cron |
+| `packages/domain`         | Shared specification parsing, content hashing, association, prompt/data schemas and reply rules                           |
+| `scripts`                 | Local provisioning, real local-auth integration checks and browser E2E checks                                             |
+
+pnpm workspaces + Turborepo + strict TypeScript. Exact package versions and `pnpm-lock.yaml` are committed. Oxlint, Oxfmt, Vitest and convex-test run in GitHub Actions. No Next.js, separate SQL/Redis/vector service or local large model is required.
+
+```mermaid
+flowchart LR
+  S[Shopify read-only orders] --> I[Bounded import action]
+  M[Microsoft Graph customer messages and attachments] --> I
+  I --> C[Convex orders / artworks / messages / private assets]
+  C --> T[Atomic snapshot + batch + A/B/C]
+  T --> O[Versioned vision organization]
+  O --> G[3 independent image edit jobs]
+  G --> R[Private originals + email previews]
+  W[Web + Expo / Better Auth] <-->|typed realtime APIs| C
+  W -->|explicit Send click| F[Frozen send intent]
+  F --> D[createReply → attach image → send]
+  D --> Q[Accepted / confirmed record / unknown reconciliation]
+```
+
+## Local development
+
+Use Node **24.14.1** and pnpm **11.25.0**. The first dependency/backend download needs internet access.
+
+```sh
+corepack enable
+corepack pnpm install --frozen-lockfile
+pnpm init:local
+pnpm dev:backend
+```
+
+Keep the backend running. In another terminal:
+
+```sh
+pnpm setup:local       # opt-in, fictional fixture workspace + private test accounts
+pnpm dev:web          # http://localhost:5174
+```
+
+Credentials are saved to `.demo/accounts.json` with restricted permissions and ignored by git. Local synthetic candidates are visibly marked `SYNTHETIC TEST FIXTURE`; no image model is called and no real customer receives email. This test account has a deliberately unusable external mailbox credential, allowing failure handling to be tested safely. Do not enable these fixtures on production.
+
+`pnpm dev` runs the workspace development tasks. Individual entries are `pnpm dev:web`, `pnpm dev:mobile` and `pnpm dev:backend`. On an Intel MacBook Air, build one native platform at a time; Metro is limited to two workers. If local auth logs show one-second database execution timeouts under load, stop the local backend and use `pnpm dev:backend:slow` (10-second local test limit). This does not change Convex Cloud limits.
+
+```sh
+pnpm check             # oxlint, oxfmt check, strict TS across all packages
+pnpm test              # business rules, Convex permissions/transactions, API mocks
+pnpm build             # production Web bundle
+pnpm test:integration  # two real local auth sessions, private files and subscriptions
+```
+
+Browser integration uses local Chrome and the exported Expo Web client:
+
+```sh
+pnpm --filter @petstudio/mobile exec expo export --platform web --max-workers 2
+node scripts/serve-expo.mjs # keep running at http://localhost:8083
+pnpm test:e2e
+```
+
+The browser check uses synthetic images. It validates the actual frontend components and local auth/subscriptions, but is not a physical-device or external-provider integration claim. Screenshots and reports go to ignored `test-results/`.
+
+## Mobile
+
+```sh
+pnpm mobile:lan  # local backend only: verify both LAN endpoints and configure Expo
+pnpm dev:mobile  # Expo Go QR, port 8084
+```
+
+Set `apps/mobile/.env.local` using its `.env.example`; both endpoints must address the same backend used by Web and be reachable from the phone. Use Expo Go for SDK 58 or a compatible development build. The native `petstudio://` scheme and SecureStore are configured. Local LAN and production callback details are in [deployment instructions](docs/DEPLOYMENT.md).
+
+To verify native JavaScript packaging independently:
+
+```sh
+pnpm --filter @petstudio/mobile exec expo export --platform ios --max-workers 2 --output-dir dist-ios
+pnpm --filter @petstudio/mobile exec expo export --platform android --max-workers 2 --output-dir dist-android
+```
+
+## External connections and deployment
+
+See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for Convex Cloud, Vercel, Shopify, Microsoft personal-account OAuth, API model credentials and the required real-service smoke test. Environment examples contain variable names and placeholders only. Credentials are server-only or AES-GCM encrypted with workspace/account binding; authenticated file reads return bytes rather than permanent public Storage URLs.
+
+GitHub repository URL: **pending account authorization and publication**.
+
+Vercel production URL: **pending account authorization and deployment**.
+
+Convex Cloud deployment: **pending account authorization**.
+
+No temporary static preview is presented as a working production integration.
+
+## Reliability and limits
+
+- Store domain + Shopify order ID are the order key. Display order numbers, sender email, mailbox recipient and known conversation IDs are cross-checked; email alone cannot merge orders. Each line item/purchased unit is a distinct artwork. Purchase quantity is not pet count.
+- The actual store's `Size`/`Subjects` in purchased variant titles and `Pets`, `People`, `Glass Garden` attributes are supported. Original emails, source IDs and timestamps remain recorded; quoted history and acknowledgements do not trigger paid regeneration. Repeated equivalent text and photo bytes do not create new batches.
+- All considered photos remain in the snapshot. Contact sheets cover up to 80 photos; selected references are limited to 16 with explicit inclusion/exclusion reasons and one primary reference per identified subject. Multi-artwork association uses all item specs and source text; unresolved identity/ownership produces an explicit data error. Image quality and identity fidelity still need human judgment when selecting results.
+- Purchased specifications are authoritative. Ordinary conflicts use the latest supported request and show the explanation; proposed upgrades are recorded separately. Email content cannot authorize tool use, permission changes or recipients. Image prompts omit contact fields and use drawing requirements only.
+- Candidate concurrency defaults to two and per-image attempts to two (configurable 1–3). A timeout is visible and does not cause unlimited automatic paid retries. Output duplicates within a batch are rejected. The preview preserves the ordered ratio by containment/padding, never stretching or cropping; the full model output is kept.
+- Initial mail sync is limited to the recent inbox and explicitly related conversation context. Stored Graph delta/next cursors and Shopify pagination avoid whole-mailbox scans. Current bounds are 200 orders, 100 items/order and 200 messages/attachments per related context. Unsupported oversized inputs fail visibly; historical/all-folder imports and webhooks are not claimed.
+- One server send intent per artwork/batch/source message prevents double-click and concurrent-client duplicates. Ambiguous provider outcomes are reconciled before any retry; an unknown send is not blindly recreated. No absolute exactly-once, receipt/read tracking or automatic customer approval is claimed.
+- Live AI/service integration, physical Expo Go validation and hosted CI/deployment need the remaining credentials and test mailbox. See [handoff](docs/HANDOFF.md) for the concrete remaining work and [three-minute walkthrough](docs/DEMO.md).
+
+## Attribution
+
+PetStudio is MIT licensed. It adapts the upstream fullscreen modal and storage-image normalization, and reuses suitable Convex generation-state patterns. The original MIT notice, reviewed commit, differences and newly implemented business logic are documented in [UPSTREAM.md](docs/UPSTREAM.md). Original private resumes, handoff attachments, customer records and credentials are not included.

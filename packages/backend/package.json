@@ -1,0 +1,29 @@
+{
+  "name": "@petstudio/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./convex/_generated/api.js",
+    "./dataModel": "./convex/_generated/dataModel.d.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "dev": "convex dev",
+    "deploy": "convex deploy",
+    "codegen": "convex codegen"
+  },
+  "dependencies": {
+    "@better-auth/expo": "1.7.29",
+    "@convex-dev/better-auth": "0.13.1",
+    "@petstudio/domain": "workspace:*",
+    "better-auth": "1.7.29",
+    "convex": "1.51.0",
+    "sharp": "0.35.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "convex-test": "0.0.75",
+    "vite": "8.4.0"
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "petstudio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "turbo dev",
+    "dev:web": "pnpm --filter @petstudio/web dev",
+    "dev:mobile": "pnpm --filter @petstudio/mobile dev",
+    "dev:backend": "pnpm --filter @petstudio/backend dev",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck",
+    "lint": "oxlint --deny-warnings apps packages scripts vitest.config.ts",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && turbo typecheck --concurrency=2",
+    "test": "vitest run",
+    "build": "turbo build --filter=@petstudio/web",
+    "setup:local": "node scripts/setup-local.mjs",
+    "test:integration": "node scripts/integration.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
+    "init:local": "node scripts/init-local.mjs",
+    "dev:backend:slow": "DATABASE_UDF_USER_TIMEOUT_SECONDS=10 pnpm --filter @petstudio/backend dev",
+    "mobile:lan": "node scripts/mobile-lan.mjs"
+  },
+  "devDependencies": {
+    "@edge-runtime/vm": "5.0.0",
+    "@types/node": "24.10.1",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "playwright-core": "1.62.1",
+    "turbo": "2.11.13",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.13 <25"
+  },
+  "packageManager": "pnpm@11.25.0"
+}

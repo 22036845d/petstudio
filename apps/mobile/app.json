@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "PetStudio",
+    "slug": "petstudio",
+    "scheme": "petstudio",
+    "version": "0.1.0",
+    "plugins": ["expo-router", "expo-secure-store"],
+    "web": {
+      "bundler": "metro"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.unclepetmuseum.petstudio"
+    }
+  }
+}

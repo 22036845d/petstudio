@@ -1,0 +1,9 @@
+{
+  "ignorePatterns": [
+    "**/_generated/**",
+    "pnpm-lock.yaml",
+    "**/dist/**",
+    "**/dist-review/**",
+    ".expo/**"
+  ]
+}

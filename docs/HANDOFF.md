@@ -1,0 +1,41 @@
+# PetStudio handoff
+
+Last updated: 2026-12-01, Asia/Hong_Kong.
+
+## Current code
+
+A separate `petstudio` monorepo was created next to the existing `replydesk`; original handoff files were preserved. The new repository contains only the requested composition/reply workflow. Auth, imports, snapshots, three candidate jobs, protected files, linked send intent, realtime Web/Expo screens, tests and deployment configuration are implemented.
+
+Local endpoints assigned during this run: Convex client `http://127.0.0.1:3212`, Convex HTTP/auth `http://127.0.0.1:3213`, Web `http://localhost:5174`, exported Expo Web test client `http://localhost:8083`. These are local services, not a cloud deployment. Restart them with the documented commands if they have stopped.
+
+## External evidence
+
+Authorized chat tools confirmed the Shopify store's purchased size/subject fields and `Pets`, `People`, `Glass Garden` attributes. An associated Outlook message reported `hasAttachments=false` but contained an inline JPEG; its bytes were successfully materialized. No private customer payload or downloaded photo was added to this repository. This established field and attachment behavior, not independent runtime authorization.
+
+The upstream MIT source and current official Convex/Better Auth, Expo, Shopify, Microsoft Graph and OpenAI image documentation were inspected. The Shopify runtime GraphQL operation validates against API `2026-10`. GitHub Actions pinned refs were resolved against the official repositories.
+
+## Minimum remaining user inputs
+
+1. GitHub, Vercel and Convex account access for this project. No usable CLI/keychain login was found; GitHub/Vercel connector options were offered, but a successful connection has not been confirmed. Browser control could not open the deployment dashboard in this session.
+2. Independent server credentials: Shopify `read_orders` access; a personal-account-capable Microsoft app client ID/secret and interactive delegated consent; an image API key with access and credit for reference-image edits. Store them privately in platform environment settings, not in chat or source control.
+3. One explicitly approved test mailbox address and one sample permitted for model processing/public demonstration. A real candidate run and linked attachment-send test must use these before production readiness is claimed.
+4. A phone with SDK 58-compatible Expo Go or a development build to complete physical-device login, image selection and cross-client synchronization validation.
+
+The exact environment names, callbacks and deployment steps are in `DEPLOYMENT.md`. No new product preference decision or generation approval step is needed.
+
+## Follow-through once access is available
+
+- Connect the dedicated Convex Cloud project, deploy the backend and set auth/encryption variables. Provision the operator membership.
+- Bootstrap Shopify, authorize Microsoft through Settings, configure the model, and import exactly the chosen sample for the first live test.
+- Observe all three actual provider results. Inspect per-subject identity, hard specifications and source-photo mapping; record provider IDs and costs privately.
+- Reply to the approved incoming test message through the app. Check final edited body, chosen JPEG, Reply-To and original conversation. Exercise a known failure and reconcile its draft before any retry.
+- Publish the screened repo, observe GitHub Actions, deploy Web to Vercel and configure final origins/callbacks. Verify fresh login on the production URL.
+- Verify Expo Go on a phone using the same cloud backend. Update verification evidence and resume bullets only for observed results.
+
+## Known implementation bounds to revisit with live inputs
+
+- Initial import reads recent inbox changes and necessary related conversation context. It does not claim all-folder/archive coverage or webhook delivery. Pagination is bounded; excessive contexts stop with a visible error instead of silently truncating a paid generation.
+- JPEG/PNG/WebP are supported. Oversized/HEIC inputs fail explicitly; HEIC conversion and larger original-file delivery need follow-up if present in live orders.
+- Vision grouping across multiple artwork units is schema checked and provenance tracked, but real same-pet/multi-person edge cases still require supplier validation. A model can make an identity mistake; the UI does not promise exact facial/marking preservation.
+- Unknown sends remain blocked from blind resubmission. Reconciliation searches the existing immutable draft ID and bounded sent/draft records. A draft that remains unconfirmed may require operator diagnosis; no exactly-once guarantee is claimed.
+- Production GitHub/Vercel/Convex URLs and hosted CI links remain unassigned. Test fixture screenshots are not production evidence.
