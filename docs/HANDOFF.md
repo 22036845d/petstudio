@@ -8,6 +8,10 @@ A separate `petstudio` monorepo was created next to the existing `replydesk`; or
 
 Local endpoints assigned during this run: Convex client `http://127.0.0.1:3212`, Convex HTTP/auth `http://127.0.0.1:3213`, Web `http://localhost:5174`, exported Expo Web test client `http://localhost:8083`. These are local services, not a cloud deployment. Restart them with the documented commands if they have stopped.
 
+## Verified local delivery
+
+`pnpm check`, 45 business tests, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. No physical phone, live model generation, real Graph send, cloud deployment or hosted CI completion is claimed. See `VERIFICATION.md` for exact conditions.
+
 ## External evidence
 
 Authorized chat tools confirmed the Shopify store's purchased size/subject fields and `Pets`, `People`, `Glass Garden` attributes. An associated Outlook message reported `hasAttachments=false` but contained an inline JPEG; its bytes were successfully materialized. No private customer payload or downloaded photo was added to this repository. This established field and attachment behavior, not independent runtime authorization.

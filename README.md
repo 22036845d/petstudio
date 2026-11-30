@@ -98,7 +98,7 @@ To verify native JavaScript packaging independently:
 
 ```sh
 pnpm --filter @petstudio/mobile exec expo export --platform ios --max-workers 2 --output-dir dist-ios
-pnpm --filter @petstudio/mobile exec expo export --platform android --max-workers 2 --output-dir dist-android
+pnpm --filter @petstudio/mobile exec expo export --platform android --dev --no-minify --no-bytecode --max-workers 1 --output-dir dist-android
 ```
 
 ## External connections and deployment
