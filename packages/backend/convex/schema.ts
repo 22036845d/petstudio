@@ -233,7 +233,15 @@ export const batchFields = {
   error: v.optional(v.string()),
   createdAt: v.number(),
 };
+export const hdDelivery = v.object({
+  version: v.literal("luminance-hd-v1"),
+  storageId: v.id("_storage"),
+  hash: v.string(),
+  width: v.number(),
+  height: v.number(),
+});
 export const candidateFields = {
+  delivery: v.optional(hdDelivery),
   providerOriginalId: v.optional(v.id("_storage")),
   workspace: v.string(),
   artworkId: v.id("artworks"),

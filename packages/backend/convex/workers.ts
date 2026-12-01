@@ -130,6 +130,10 @@ export const generate = internalAction({
       const candidate = await ctx.runQuery(internal.jobs.get, { candidateId: a.candidateId });
       if (!candidate || candidate.status !== "generating" || candidate.runId !== a.runId)
         return null;
+      if (candidate.storageId && candidate.contentHash) {
+        await ctx.runAction(internal.highDefinition.prepare, a);
+        return null;
+      }
       const data = await ctx.runQuery(internal.pipeline.sourceData, { batchId: candidate.batchId });
       const arranged = data.snapshot.arrangement;
       if (!arranged) throw Error("需求快照尚未完成");

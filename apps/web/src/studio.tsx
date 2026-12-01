@@ -228,6 +228,8 @@ function WorkbenchLoaded({
               <div className="candidate-image">
                 {c?.status === "completed" ? (
                   <PrivateImage
+                    thumbnail
+                    key={c._id}
                     candidateId={c._id}
                     alt={`候选 ${label}`}
                     onClick={() => setZoom(c._id)}
@@ -271,7 +273,9 @@ function WorkbenchLoaded({
                   </strong>
                   <small>
                     {c?.status === "completed"
-                      ? "已生成 · 点击图片对照"
+                      ? c.delivery
+                        ? "高清 · " + c.delivery.width + " × " + c.delivery.height
+                        : "已生成 · 点击图片对照"
                       : "独立任务 · 保留其他结果"}
                   </small>
                 </div>
@@ -314,7 +318,7 @@ function WorkbenchLoaded({
           <div className="send-context">
             {selected && (
               <div className="selected-preview">
-                <PrivateImage candidateId={selected._id} />
+                <PrivateImage thumbnail key={selected._id} candidateId={selected._id} />
               </div>
             )}
             <dl>
@@ -336,7 +340,7 @@ function WorkbenchLoaded({
               <dt>所选构图</dt>
               <dd>
                 {selected
-                  ? `候选 ${selected.label} · ${selected.contentHash?.slice(0, 10)}`
+                  ? `候选 ${selected.label} · ${(selected.delivery?.hash ?? selected.contentHash)?.slice(0, 10)}`
                   : "请先选择一张构图"}
               </dd>
             </dl>
@@ -562,7 +566,12 @@ function WorkbenchLoaded({
         )}
       </section>
       {zoom && (
-        <ImageCompare candidateId={zoom} assets={data.assets} onClose={() => setZoom(null)} />
+        <ImageCompare
+          candidateId={zoom}
+          delivery={data.candidates.find((c) => c._id === zoom)?.delivery}
+          assets={data.assets}
+          onClose={() => setZoom(null)}
+        />
       )}
     </div>
   );
@@ -658,7 +667,7 @@ function SettingsLoaded({
         <h2>构图规则</h2>
         <p>
           固定规则：纯白底。仅使用已购主题的装饰。20 × 20
-          厘米单宠采用标准、稍近、稍松三种头肩构图，单人采用三种半身构图。清晰化保留毛色、肤色、五官与表情。
+          厘米单宠采用标准、稍近、稍松三种头肩构图，单人采用三种半身构图。构图完成后按购买比例导出高清图，轻微增强已有边缘。
         </p>
         <label htmlFor="compose-rules">工作室补充说明</label>
         <textarea id="compose-rules" value={compose} onChange={(e) => setCompose(e.target.value)} />

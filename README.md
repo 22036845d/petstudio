@@ -33,6 +33,8 @@ Manage designs under **设置 → 装饰参考图库**. Each entry has a templat
 
 Other formats use the studio image-edit pipeline. It matches an actual paid ornament to the subjects’ colours and requests a transparent foreground for white compositing. Small single-person works retain the three half-length variants. The public two-dog gallery shows an earlier approved batch.
 
+New candidates receive a source-preserving HD delivery file after composition. A bounded luminance filter enhances existing edges, then scales the finalized artwork proportionally onto the purchased canvas. The target long edge is 3072 pixels. JPEG quality and then dimensions step down as necessary to stay below 2.9 MB. The Web comparison shows the actual dimensions and offers a full-size view and download. The displayed HD download and future email attachment share the same file and digest. The private composition master, references, previous send intents and their attachments remain available. A failed HD export can resume from the stored master without rerunning the model. [Sharp resize API](https://sharp.pixelplumbing.com/api-resize/) · [Sharp JPEG options](https://sharp.pixelplumbing.com/api-output/)
+
 ## Stack and structure
 
 | Path                      | Responsibility                                                                                                            |

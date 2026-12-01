@@ -49,10 +49,12 @@ export function PrivateImage({
   assetId,
   candidateId,
   designId,
+  thumbnail,
 }: {
   assetId?: Id<"assets">;
   candidateId?: Id<"candidates">;
   designId?: Id<"designs">;
+  thumbnail?: boolean;
 }) {
   const read = useAction(api.files.read),
     id = assetId ?? candidateId ?? designId;
@@ -60,7 +62,7 @@ export function PrivateImage({
   const current = loaded?.id === id ? loaded : undefined;
   useEffect(() => {
     let active = true;
-    void read({ assetId, candidateId, designId })
+    void read({ assetId, candidateId, designId, thumbnail })
       .then((r) => {
         if (active)
           setLoaded({
@@ -75,7 +77,7 @@ export function PrivateImage({
     return () => {
       active = false;
     };
-  }, [assetId, candidateId, designId, id, read]);
+  }, [assetId, candidateId, designId, id, read, thumbnail]);
   return current?.uri ? (
     <Image source={{ uri: current.uri }} style={s.image} resizeMode="contain" />
   ) : (

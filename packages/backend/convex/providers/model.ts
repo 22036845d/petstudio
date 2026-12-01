@@ -374,14 +374,16 @@ export async function outputImages(bytes: Uint8Array, spec: Spec, studio = false
   // Contain + padding preserves all pixels and the purchased ratio; never stretch/crop pets.
   const width = spec.width >= spec.height ? 1800 : Math.round((1800 * spec.width) / spec.height),
     height = spec.height >= spec.width ? 1800 : Math.round((1800 * spec.height) / spec.width);
-  const original = studio ? await onPureWhite(bytes) : new Uint8Array(bytes),
-    preview = new Uint8Array(
+  const original = studio ? await onPureWhite(bytes) : new Uint8Array(bytes);
+  for (const quality of [90, 80, 70]) {
+    const preview = new Uint8Array(
       await sharp(Buffer.from(original))
         .rotate()
         .resize(width, height, { fit: "contain", background: "white" })
-        .jpeg({ quality: 90, mozjpeg: true })
+        .jpeg({ quality, mozjpeg: true })
         .toBuffer(),
     );
-  if (preview.length >= 3_000_000) throw Error("邮件预览图超过 Graph 3 MB 限制，未进入发送步骤");
-  return { original, preview };
+    if (preview.length < 3_000_000) return { original, preview };
+  }
+  throw Error("邮件预览图超过 Graph 3 MB 限制，未进入发送步骤");
 }

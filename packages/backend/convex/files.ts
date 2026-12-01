@@ -8,6 +8,7 @@ export const allowed = internalQuery({
     designId: v.optional(v.id("designs")),
     candidateId: v.optional(v.id("candidates")),
     original: v.optional(v.boolean()),
+    thumbnail: v.optional(v.boolean()),
   },
   returns: v.id("_storage"),
   handler: async (ctx, a) => {
@@ -33,7 +34,11 @@ export const allowed = internalQuery({
       !row.previewId
     )
       fail("NOT_FOUND", "构图不可访问");
-    return a.original ? row.storageId : row.previewId;
+    return a.original
+      ? row.storageId
+      : a.thumbnail
+        ? row.previewId
+        : (row.delivery?.storageId ?? row.previewId);
   },
 });
 export const read = action({
@@ -42,6 +47,7 @@ export const read = action({
     designId: v.optional(v.id("designs")),
     candidateId: v.optional(v.id("candidates")),
     original: v.optional(v.boolean()),
+    thumbnail: v.optional(v.boolean()),
   },
   returns: v.object({ bytes: v.bytes(), contentType: v.string() }),
   handler: async (ctx, a): Promise<{ bytes: ArrayBuffer; contentType: string }> => {

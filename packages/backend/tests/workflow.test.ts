@@ -760,117 +760,125 @@ describe("private studio designs and immutable composition inputs", () => {
   });
 });
 
-it("keeps the general image-edit path for 30 cm portraits with the same real design attachment in all three jobs", async () => {
-  const f = await setup(),
-    sharp = (await import("sharp")).default;
-  const subject = new Uint8Array(
-    await sharp({ create: { width: 80, height: 96, channels: 3, background: "#d1ba96" } })
-      .png()
-      .toBuffer(),
-  );
-  const template = new Uint8Array(
-    await sharp({ create: { width: 86, height: 80, channels: 3, background: "#a68898" } })
-      .png()
-      .toBuffer(),
-  );
-  const drawing = {
-    ...spec,
-    width: 30,
-    height: 30,
-    unit: "cm" as const,
-    decorations: ["Glass Garden: Yes"],
-  };
-  await f.t.run(async (ctx) => {
-    const s = await ctx.storage.store(new Blob([subject], { type: "image/png" }));
-    await ctx.db.patch(f.asset.id, { storageId: s });
-    await ctx.db.patch(f.art._id, { spec: drawing });
-  });
-  const { id } = await f.owner.action(api.designUpload.add, {
-    theme: "garden",
-    name: "Pink garden",
-    bytes: template.buffer,
-  });
-  vi.stubEnv("OPENAI_API_KEY", "mock");
-  const forms: FormData[] = [];
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    if (String(url).endsWith("/chat/completions"))
-      return Response.json({
-        choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                summaryZh: "半身",
-                requirements: [],
-                assumptions: [],
-                upgrades: [],
-                subjects: [
-                  {
-                    id: "pet",
-                    kind: "pet",
-                    description: "cream dog",
-                    assetIds: [f.asset.id],
-                    primaryAssetId: f.asset.id,
-                    reason: "visible",
-                  },
-                ],
-                referenceAssetIds: [f.asset.id],
-                exclusions: [],
-                prohibitions: [],
-                placement: [],
-                designSelections: [
-                  { theme: "garden", designId: id, reasonZh: "粉花与暖色毛发搭配" },
-                ],
-                softReferenceIds: [],
-                frontReferenceId: null,
-              }),
-            },
-          },
-        ],
-      });
-    if (!String(url).endsWith("/images/edits")) throw Error("unexpected provider");
-    forms.push(init.body as FormData);
-    const raw = Buffer.alloc(32 * 32 * 4, 0);
-    for (let i = 256; i < 510; i++) {
-      raw[i * 4] = 100 + forms.length;
-      raw[i * 4 + 3] = 255;
-    }
-    const img = await sharp(raw, { raw: { width: 32, height: 32, channels: 4 } })
-      .png()
-      .toBuffer();
-    return Response.json(
-      { data: [{ b64_json: img.toString("base64") }] },
-      { headers: { "x-request-id": "mock-" + forms.length } },
+it(
+  "keeps the general image-edit path for 30 cm portraits with the same real design attachment in all three jobs",
+  { timeout: 90000 },
+  async () => {
+    const f = await setup(),
+      sharp = (await import("sharp")).default;
+    const subject = new Uint8Array(
+      await sharp({ create: { width: 80, height: 96, channels: 3, background: "#d1ba96" } })
+        .png()
+        .toBuffer(),
     );
-  });
-  const [batchId] = await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId });
-  await f.t.action(internal.workers.arrange, { batchId: batchId! });
-  await f.owner.mutation(api.designs.setActive, { id, active: false });
-  for (let wave = 0; wave < 2; wave++) {
-    await f.t.mutation(internal.jobs.dispatch, {});
-    const d = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
-    for (const c of d.candidates.filter((c) => c.status === "generating"))
-      await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
-  }
-  const done = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
-  expect(done.candidates.map((c) => c.status)).toEqual(["completed", "completed", "completed"]);
-  expect(done.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(id);
-  expect(done.sends).toHaveLength(0);
-  expect(forms).toHaveLength(3);
-  for (const form of forms) {
-    expect(form.get("background")).toBe("transparent");
-    expect(form.getAll("image[]")).toHaveLength(2);
-    expect((form.getAll("image[]")[1] as File).name).toBe(id + ".png");
-  }
-  expect(new Set(done.candidates.map((c) => c.prompt)).size).toBe(3);
-  expect(
-    done.candidates.every((c) => c.providerOriginalId && c.prompt?.includes("paid garden DESIGN")),
-  ).toBe(true);
-});
+    const template = new Uint8Array(
+      await sharp({ create: { width: 86, height: 80, channels: 3, background: "#a68898" } })
+        .png()
+        .toBuffer(),
+    );
+    const drawing = {
+      ...spec,
+      width: 30,
+      height: 30,
+      unit: "cm" as const,
+      decorations: ["Glass Garden: Yes"],
+    };
+    await f.t.run(async (ctx) => {
+      const s = await ctx.storage.store(new Blob([subject], { type: "image/png" }));
+      await ctx.db.patch(f.asset.id, { storageId: s });
+      await ctx.db.patch(f.art._id, { spec: drawing });
+    });
+    const { id } = await f.owner.action(api.designUpload.add, {
+      theme: "garden",
+      name: "Pink garden",
+      bytes: template.buffer,
+    });
+    vi.stubEnv("OPENAI_API_KEY", "mock");
+    const forms: FormData[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (String(url).endsWith("/chat/completions"))
+        return Response.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  summaryZh: "半身",
+                  requirements: [],
+                  assumptions: [],
+                  upgrades: [],
+                  subjects: [
+                    {
+                      id: "pet",
+                      kind: "pet",
+                      description: "cream dog",
+                      assetIds: [f.asset.id],
+                      primaryAssetId: f.asset.id,
+                      reason: "visible",
+                    },
+                  ],
+                  referenceAssetIds: [f.asset.id],
+                  exclusions: [],
+                  prohibitions: [],
+                  placement: [],
+                  designSelections: [
+                    { theme: "garden", designId: id, reasonZh: "粉花与暖色毛发搭配" },
+                  ],
+                  softReferenceIds: [],
+                  frontReferenceId: null,
+                }),
+              },
+            },
+          ],
+        });
+      if (!String(url).endsWith("/images/edits")) throw Error("unexpected provider");
+      forms.push(init.body as FormData);
+      const raw = Buffer.alloc(32 * 32 * 4, 0);
+      for (let i = 256; i < 510; i++) {
+        raw[i * 4] = 100 + forms.length;
+        raw[i * 4 + 3] = 255;
+      }
+      const img = await sharp(raw, { raw: { width: 32, height: 32, channels: 4 } })
+        .png()
+        .toBuffer();
+      return Response.json(
+        { data: [{ b64_json: img.toString("base64") }] },
+        { headers: { "x-request-id": "mock-" + forms.length } },
+      );
+    });
+    const [batchId] = await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId });
+    await f.t.action(internal.workers.arrange, { batchId: batchId! });
+    await f.owner.mutation(api.designs.setActive, { id, active: false });
+    for (let wave = 0; wave < 2; wave++) {
+      await f.t.mutation(internal.jobs.dispatch, {});
+      const d = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+      for (const c of d.candidates.filter((c) => c.status === "generating")) {
+        await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
+        await f.t.action(internal.highDefinition.prepare, { candidateId: c._id, runId: c.runId! });
+      }
+    }
+    const done = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(done.candidates.map((c) => c.status)).toEqual(["completed", "completed", "completed"]);
+    expect(done.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(id);
+    expect(done.sends).toHaveLength(0);
+    expect(forms).toHaveLength(3);
+    for (const form of forms) {
+      expect(form.get("background")).toBe("transparent");
+      expect(form.getAll("image[]")).toHaveLength(2);
+      expect((form.getAll("image[]")[1] as File).name).toBe(id + ".png");
+    }
+    expect(new Set(done.candidates.map((c) => c.prompt)).size).toBe(3);
+    expect(
+      done.candidates.every(
+        (c) => c.providerOriginalId && c.prompt?.includes("paid garden DESIGN"),
+      ),
+    ).toBe(true);
+  },
+);
 
 describe("square head portrait workflow", () => {
   it(
     "automatically renders three distinct private portraits from one frozen photo and ornament, with no mail side effect",
-    { timeout: 60000 },
+    { timeout: 90000 },
     async () => {
       const f = await setup(),
         sharp = (await import("sharp")).default;
@@ -987,8 +995,13 @@ describe("square head portrait workflow", () => {
         for (let i = 0; i < 2; i++) {
           await f.t.mutation(internal.jobs.dispatch, {});
           const current = await f.owner.query(api.pipeline.detail, { artworkId: id });
-          for (const c of current.candidates.filter((x) => x.status === "generating"))
+          for (const c of current.candidates.filter((x) => x.status === "generating")) {
             await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
+            await f.t.action(internal.highDefinition.prepare, {
+              candidateId: c._id,
+              runId: c.runId!,
+            });
+          }
         }
         const ready = await f.owner.query(api.pipeline.detail, { artworkId: id });
         expect(ready.candidates.map((c) => c.status)).toEqual([
@@ -1126,4 +1139,82 @@ describe("square head portrait workflow", () => {
       }),
     ).rejects.toThrow("圣诞");
   });
+});
+
+it.each([false, true])(
+  "freezes the actual selected attachment across an HD upgrade (send first: %s)",
+  async (sendFirst) => {
+    const f = await ready(),
+      sharp = (await import("sharp")).default;
+    const png = new Uint8Array(
+      await sharp({ create: { width: 100, height: 80, channels: 3, background: "#8e7677" } })
+        .png()
+        .toBuffer(),
+    );
+    const source = await f.t.run((ctx) =>
+      ctx.storage.store(new Blob([png], { type: "image/png" })),
+    );
+    await f.t.run((ctx) => ctx.db.patch(f.b._id, { storageId: source }));
+    const intent = {
+      artworkId: f.art._id,
+      candidateId: f.b._id,
+      sourceMessageId: f.messageId,
+      body: "Keep my text 👍🏻\nFinal line",
+      intentKey: "new-hd-intent",
+    };
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.b._id });
+    const old = sendFirst ? await f.owner.mutation(api.mail.request, intent) : null;
+    await f.t.action(internal.highDefinition.prepare, { candidateId: f.b._id });
+    const c = await f.t.query(internal.jobs.get, { candidateId: f.b._id });
+    expect(c?.delivery?.width).toBe(3072);
+    const viewed = await f.owner.action(api.files.read, { candidateId: f.b._id });
+    expect(viewed.contentType).toBe("image/jpeg");
+    const raw = await f.owner.action(api.files.read, { candidateId: f.b._id, original: true });
+    expect(new Uint8Array(raw.bytes)).toEqual(png);
+    const { hashBytes } = await import("@petstudio/domain");
+    expect(hashBytes(new Uint8Array(viewed.bytes))).toBe(c!.delivery!.hash);
+    await expect(f.t.action(api.files.read, { candidateId: f.b._id })).rejects.toThrow();
+    await f.t.action(internal.highDefinition.prepare, { candidateId: f.b._id });
+    expect(
+      (await f.t.query(internal.jobs.get, { candidateId: f.b._id }))?.delivery?.storageId,
+    ).toBe(c!.delivery!.storageId);
+    const id = await f.owner.mutation(api.mail.request, intent);
+    if (old) expect(id).toBe(old);
+    const row = await f.t.run((ctx) => ctx.db.get(id));
+    expect(row?.previewId).toBe(sendFirst ? f.storageId : c!.delivery!.storageId);
+    expect(row?.imageHash).toBe(sendFirst ? "hash-B" : c!.delivery!.hash);
+    expect(row?.body).toBe(intent.body);
+  },
+);
+
+it("retries the HD export from the saved candidate with no second model request", async () => {
+  const f = await ready(),
+    sharp = (await import("sharp")).default;
+  const source = await f.t.run(async (ctx) =>
+    ctx.storage.store(
+      new Blob(
+        [
+          new Uint8Array(
+            await sharp({ create: { width: 80, height: 80, channels: 3, background: "#587851" } })
+              .png()
+              .toBuffer(),
+          ),
+        ],
+        { type: "image/png" },
+      ),
+    ),
+  );
+  await f.t.run((ctx) =>
+    ctx.db.patch(f.a._id, { status: "generating", runId: "fresh", storageId: source }),
+  );
+  const calls = vi.fn(async () => {
+    throw Error("Unexpected model call");
+  });
+  vi.stubGlobal("fetch", calls);
+  await f.t.action(internal.workers.generate, { candidateId: f.a._id, runId: "fresh" });
+  const c = await f.t.query(internal.jobs.get, { candidateId: f.a._id });
+  expect(c?.status).toBe("completed");
+  expect(c?.delivery).toBeDefined();
+  expect(c?.storageId).toBe(source);
+  expect(calls).not.toHaveBeenCalled();
 });

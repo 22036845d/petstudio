@@ -1107,3 +1107,24 @@ summary {
 .design-grid figure > button {
   margin: 3px 4px 3px 0;
 }
+
+.compare-grid .hd-pixels {
+  overflow: auto;
+  max-height: 60vh;
+  max-width: 100%;
+}
+.compare-grid .hd-pixels img {
+  max-width: none;
+  max-height: none;
+  width: auto;
+  height: auto;
+}
+.hd-download {
+  display: block;
+  width: fit-content;
+  margin: 6px 0;
+  text-decoration: underline;
+}
+.compare-grid figure {
+  min-width: 0;
+}

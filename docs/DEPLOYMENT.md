@@ -75,6 +75,10 @@ Square single-pet portraits use the primary source, a verified U²-NetP foregrou
 
 Other new batches pin their image model from `STUDIO_IMAGE_MODEL`, with `gpt-image-2.6-flare` as the default. It must support reference image edits, PNG output and transparent backgrounds. The Dec 1 test deployment’s existing `gpt-image-2` rejected transparent edit requests. The new model returned a usable alpha channel. Older snapshots retain their previous generation path. [OpenAI image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting)
 
+## HD exports for existing candidates
+
+New candidate generation schedules the HD export automatically. To upgrade a previously completed candidate, the deployment operator can run `pnpm exec convex run --prod highDefinition:prepare '{"candidateId":"CANDIDATE_ID"}'` from the backend package. The action verifies the saved source on write and skips an existing HD delivery. It reuses the private composition and does not select a candidate, change a batch or create a send attempt.
+
 ## Expo
 
 Use Expo Go compatible with SDK 58, or an SDK 58 development build. Set both `EXPO_PUBLIC_` endpoints to the same Convex deployment as Web. Run `pnpm dev:mobile` and scan the QR code. Better Auth uses the `petstudio` scheme and SecureStore. Add only the exact development origin required by your Expo Go session to Convex `ADDITIONAL_TRUSTED_ORIGINS`; do not allow arbitrary origins.

@@ -73,8 +73,13 @@ function Editor({
                 accessibilityLabel={`放大候选 ${c.label}`}
                 onPress={() => setZoom(c._id)}
               >
-                <PrivateImage candidateId={c._id} />
+                <PrivateImage thumbnail key={c._id} candidateId={c._id} />
               </Pressable>
+              {c.delivery && (
+                <Text style={s.meta}>
+                  高清 · {c.delivery.width} × {c.delivery.height}
+                </Text>
+              )}
               <Button
                 disabled={task.busy}
                 primary={chosen?._id === c._id}
@@ -119,7 +124,7 @@ function Editor({
         )}
         <Text style={s.meta}>原主题：{target?.subject ?? "—"}</Text>
         <Text style={s.body}>所选图片：{chosen ? `候选 ${chosen.label}` : "请先选图"}</Text>
-        {chosen && <PrivateImage candidateId={chosen._id} />}
+        {chosen && <PrivateImage thumbnail key={chosen._id} candidateId={chosen._id} />}
         <TextInput
           accessibilityLabel="英文回复正文"
           multiline
@@ -237,7 +242,12 @@ function Editor({
         <SafeAreaView style={{ flex: 1, backgroundColor: "#f6f7f0" }}>
           <ScrollView contentContainerStyle={s.page}>
             <Button onPress={() => setZoom(null)}>关闭对照</Button>
-            {zoom && <PrivateImage candidateId={zoom} />}
+            {zoom && (
+              <PrivateImage
+                key={data.candidates.find((c) => c._id === zoom)?.delivery?.hash ?? zoom}
+                candidateId={zoom}
+              />
+            )}
             <Text style={s.subtitle}>参考照片</Text>
             {data.assets.map((a) => (
               <PrivateImage key={a._id} assetId={a._id} />

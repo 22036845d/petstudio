@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { verifyDesignChoices } from "@petstudio/domain";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { arrangement, candidateDoc, headLayers } from "./schema";
+import { arrangement, candidateDoc, headLayers, hdDelivery } from "./schema";
 import { artworkAccess, fail } from "./access";
 import { getSettings } from "./settings";
 export const arrangementExpired = internalMutation({
@@ -128,7 +128,7 @@ export const complete = internalMutation({
   returns: v.boolean(),
   handler: async (ctx, a) => {
     const c = await ctx.db.get(a.candidateId);
-    if (!c || c.status !== "generating" || c.runId !== a.runId) return false;
+    if (!c || c.status !== "generating" || c.runId !== a.runId || c.storageId) return false;
     const peers = await ctx.db
       .query("candidates")
       .withIndex("by_batch", (q) => q.eq("batchId", c.batchId))
@@ -136,7 +136,47 @@ export const complete = internalMutation({
     if (peers.some((p) => p.contentHash === a.contentHash))
       fail("DUPLICATE_RESULT", "供应商返回了重复图片，不能当作不同候选");
     const { candidateId: _, ...result } = a;
-    await ctx.db.patch(c._id, { ...result, status: "completed", finishedAt: Date.now() });
+    await ctx.db.patch(c._id, result);
+    await ctx.scheduler.runAfter(0, internal.highDefinition.prepare, {
+      candidateId: c._id,
+      runId: a.runId,
+    });
+    return true;
+  },
+});
+// Publish the exact same bytes to the viewer and future send intents. Rechecks handle
+// concurrent upgrades, stale leases and replayed requests without replacing sent media.
+export const finishHd = internalMutation({
+  args: {
+    candidateId: v.id("candidates"),
+    sourceId: v.id("_storage"),
+    sourceHash: v.string(),
+    runId: v.optional(v.string()),
+    delivery: hdDelivery,
+  },
+  returns: v.boolean(),
+  handler: async (ctx, a) => {
+    const c = await ctx.db.get(a.candidateId);
+    if (!c || c.delivery || c.storageId !== a.sourceId || c.contentHash !== a.sourceHash)
+      return false;
+    const peers = await ctx.db
+      .query("candidates")
+      .withIndex("by_batch", (q) => q.eq("batchId", c.batchId))
+      .collect();
+    if (peers.some((p) => p._id !== c._id && p.delivery?.hash === a.delivery.hash))
+      fail("DUPLICATE_RESULT", "三张高清构图不可相同");
+    if (a.runId === undefined) {
+      if (c.status !== "completed") return false;
+      await ctx.db.patch(c._id, { delivery: a.delivery });
+      return true;
+    }
+    if (c.status !== "generating" || c.runId !== a.runId) return false;
+    await ctx.db.patch(c._id, {
+      delivery: a.delivery,
+      status: "completed",
+      finishedAt: Date.now(),
+      error: undefined,
+    });
     const art = await ctx.db.get(c.artworkId);
     if (art?.latestBatch === c.batchId)
       await ctx.db.patch(art._id, { status: "ready", error: undefined });
@@ -176,7 +216,9 @@ export const expire = internalMutation({
     if (c?.status === "generating" && c.runId === a.runId) {
       await ctx.db.patch(c._id, {
         status: "failed",
-        error: "生成超时，提供方结果未知；不会自动重复收费。可在确认后重试本张。",
+        error: c.storageId
+          ? "高清导出超时。原构图已保存，重试会直接导出本张高清图。"
+          : "生成超时，提供方结果未知；不会自动重复收费。可在确认后重试本张。",
       });
       await ctx.scheduler.runAfter(0, internal.jobs.dispatch, {});
     }
@@ -199,5 +241,16 @@ export const retry = mutation({
     await ctx.db.patch(c._id, { status: "queued", error: undefined });
     await ctx.scheduler.runAfter(0, internal.jobs.dispatch, {});
     return null;
+  },
+});
+
+export const batchSpec = internalQuery({
+  args: { batchId: v.id("batches") },
+  returns: v.object({ width: v.number(), height: v.number() }),
+  handler: async (ctx, { batchId }) => {
+    const b = await ctx.db.get(batchId),
+      s = b ? await ctx.db.get(b.snapshotId) : null;
+    if (!s) fail("MISSING_SNAPSHOT", "缺少原批次的购买画幅");
+    return { width: s.spec.width, height: s.spec.height };
   },
 });
