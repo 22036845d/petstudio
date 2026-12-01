@@ -42,9 +42,10 @@ try {
     "Here’s my edited composition suggestion 👍🏻\nPlease keep this exact second line. 😊❤️";
   await edit.fill(finalBody);
   const { client } = await login(accounts[0]);
-  const orders = await client.query(api.pipeline.list, {}),
-    artworkId = orders[0].artworks[0]._id;
+  const artworkId = new URL(web.url()).pathname.split("/").pop();
+  assert.ok(artworkId);
   const data = await client.query(api.pipeline.detail, { artworkId });
+  assert.equal(data.order.number, "#TEST-100");
   const target = data.candidates.find((c) => c._id !== data.artwork.selectedCandidate);
   console.log("E2E: opening Expo Web");
   await phone.goto(process.env.EXPO_TEST_URL ?? "http://localhost:8083");
@@ -80,7 +81,10 @@ try {
   const before = (await client.query(api.pipeline.detail, { artworkId })).sends.length;
   assert.equal(before, 0, "Fresh fixture required for one-shot UI send test");
   await web.getByRole("button", { name: "发送回复与所选图片" }).click();
-  await web.getByText(finalBody, { exact: true }).last().waitFor();
+  await web
+    .locator(".history article .prewrap")
+    .filter({ hasText: finalBody.split("\n")[0] })
+    .waitFor();
   const after = await client.query(api.pipeline.detail, { artworkId });
   assert.equal(after.sends.length, 1);
   assert.equal(after.sends[0].body, finalBody);
