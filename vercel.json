@@ -1,8 +1,12 @@
 {
-  "buildCommand": "pnpm build",
+  "buildCommand": "pnpm build && node scripts/mobile-preview.mjs",
   "installCommand": "corepack pnpm install --frozen-lockfile",
   "outputDirectory": "apps/web/dist",
   "rewrites": [
+    {
+      "source": "/phone",
+      "destination": "/phone.html"
+    },
     {
       "source": "/(.*)",
       "destination": "/index.html"
@@ -15,6 +19,31 @@
         {
           "key": "Content-Type",
           "value": "video/webm"
+        }
+      ]
+    },
+    {
+      "source": "/mobile/:platform(ios|android).json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/expo+json"
+        },
+        {
+          "key": "expo-protocol-version",
+          "value": "0"
+        },
+        {
+          "key": "expo-sfv-version",
+          "value": "0"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        },
+        {
+          "key": "Vary",
+          "value": "Accept"
         }
       ]
     }

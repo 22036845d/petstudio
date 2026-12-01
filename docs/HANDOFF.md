@@ -12,7 +12,7 @@ Local endpoints assigned during this run: Convex client `http://127.0.0.1:3212`,
 
 `pnpm check`, the business test suite, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. A later real OpenAI batch is recorded below. The public GitHub repository, hosted CI, Vercel and Convex Cloud have since been verified. Physical-phone and production Graph checks remain open. See `VERIFICATION.md` for exact conditions.
 
-The deployed square single-pet preset uses the same source pixels across the three framings. Christmas 50 is the square default. The operator will select the Garden default under **设置 → 装饰参考图库**. A private sample can be selected and edited without a customer recipient. See the headshot section of [the verification record](VERIFICATION.md).
+The deployed square single-pet preset sends the same primary photo and purchased template to three independent OpenAI reference-image edits. Christmas 50 is the square default. The operator will select the Garden default under **设置 → 装饰参考图库**. A private sample can be selected and edited without a customer recipient. See the headshot section of [the verification record](VERIFICATION.md).
 
 ## External evidence
 
@@ -24,8 +24,8 @@ The upstream MIT source and current official Convex/Better Auth, Expo, Shopify, 
 
 The [production studio](https://petstudio-lyart.vercel.app), [public example](https://petstudio-lyart.vercel.app/demo), [repository and CI](https://github.com/22036845d/petstudio/actions) are live. The real three-image batch has been migrated to Convex Cloud. A separate Better Auth membership grants the operator access to the Gmail test workspace. Its credentials stay outside the repository.
 
-- The backend reads the bound Gmail test copy over IMAP and authenticates to SMTP. Syncing again returned the original batch. The operator can choose an image, edit the reply and click Send to the designated studio mailbox. Verify the stored sent copy and the recipient’s attachment before recording delivery.
-- Production Outlook needs Microsoft Entra application registration with personal-account support and delegated mailbox consent. Microsoft’s unusual-sign-in SMS verification blocked the mailbox-owner login. The Gmail workflow can be used independently.
+- Gmail background sync is enabled on the hosted workspace. Two unattended runs completed with zero new orders. The positive import-to-three-jobs case passed with controlled inbound data. Private order replays verified real model output, and a separate explicit operator send has a confirmed Gmail Sent record.
+- Microsoft mailbox authorization and mail forwarding are paused at the operator’s request. In the current setup, customer mail must reach the connected Gmail inbox to start the automated flow.
 - Open the Expo app on an SDK 58-compatible phone using the same Convex Cloud endpoints. Verify native login, image rendering and selection synchronization while the web editor contains unsaved text.
 
 The [deployment guide](DEPLOYMENT.md) documents the environment names, callbacks and runtime setup.

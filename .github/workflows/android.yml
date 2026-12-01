@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "scripts/android-*"
+      - "scripts/mobile-preview.mjs"
       - ".github/workflows/android.yml"
       - "pnpm-lock.yaml"
 permissions:
@@ -52,3 +53,30 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: node scripts/android-realtime.mjs
+  hosted-preview:
+    if: github.repository == '22036845d/petstudio'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Fetch the matching Expo Go release
+        run: |
+          curl -fL --retry 3 -o "$RUNNER_TEMP/expo-go.apk" 'https://github.com/expo/expo-go-releases/releases/download/Expo-Go-58.0.6/Expo-Go-58.0.6.apk'
+          echo "d15a4e02fc97ac4d86b8bfa4bde9dad377359fa26a42f40ff84a1f718bd70fb8  $RUNNER_TEMP/expo-go.apk" | sha256sum --check
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open the public HTTPS preview in native Android
+        uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: |
+            adb install -r -g "$RUNNER_TEMP/expo-go.apk"
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell am start -a android.intent.action.VIEW -d 'exps://petstudio-lyart.vercel.app/mobile/android.json?__expo_disable_onboarding=1' host.exp.exponent
+            python3 scripts/android-screen.py preview

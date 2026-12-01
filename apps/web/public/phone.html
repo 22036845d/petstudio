@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#355b42" />
+    <title>PetStudio 手机工作台</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f5f6ef;
+        color: #233c32;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 29rem;
+        margin: 12vh auto;
+        padding: 2rem;
+      }
+      h1 {
+        font-size: 2rem;
+        letter-spacing: -0.04em;
+        margin: 0 0 0.8rem;
+      }
+      p {
+        margin: 0 0 1.4rem;
+      }
+      a {
+        color: #355b42;
+      }
+      .open {
+        display: block;
+        padding: 0.85rem 1rem;
+        border-radius: 0.65rem;
+        background: #355b42;
+        color: white;
+        text-align: center;
+        text-decoration: none;
+        font-weight: 650;
+        margin: 0.65rem 0;
+      }
+      footer {
+        margin-top: 1.5rem;
+        font-size: 0.9rem;
+      }
+      a:focus-visible {
+        outline: 3px solid #73974d;
+        outline-offset: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>PetStudio 手机工作台</h1>
+      <p>用手机打开 Expo Go，登录后即可查看订单、选图和回复。</p>
+      <a class="open" id="ios" href="/mobile/ios.json">在 iPhone 上打开</a>
+      <a class="open" id="android" href="/mobile/android.json">在 Android 上打开</a>
+      <footer>
+        <a href="https://expo.dev/go?sdkVersion=58">安装 Expo Go</a> · <a href="/">打开网页版</a>
+      </footer>
+    </main>
+    <script>
+      const os = /Android/i.test(navigator.userAgent)
+        ? "android"
+        : /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+            (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+          ? "ios"
+          : "";
+      for (const link of document.querySelectorAll(".open")) {
+        link.href = "exps://" + location.host + "/mobile/" + link.id + ".json";
+        if (os && os !== link.id) link.remove();
+      }
+    </script>
+  </body>
+</html>

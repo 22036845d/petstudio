@@ -1,6 +1,19 @@
 # Verification record
 
-Date: 2026-12-01, Asia/Hong_Kong. Evidence below distinguishes code checks, a real local backend, controlled mocks and unavailable live services. This record does not claim production readiness.
+## Release checks on December 1, Hong Kong time
+
+| Check                   | Result                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quality gates           | 101 tests in 12 files passed, together with Oxlint, Oxfmt, strict TypeScript and the Vite production build. [GitHub Actions](https://github.com/22036845d/petstudio/actions/runs/46641759562)                                                                                                                                                                                   |
+| Hosted workbench        | Signed in, compared the displayed primary photo byte-for-byte with its source, enlarged it, copied the purchased specification and full customer brief, and checked three candidates and reply controls in one 1366 × 768 window. The selected candidate and send history were unchanged by the check.                                                                          |
+| OpenAI image generation | Nine private order replays produced 27 independent image edits. All 27 have different image digests. Each stored 3072 × 3072 JPEG matched its authenticated download.                                                                                                                                                                                                           |
+| Unattended Gmail import | Convex completed two syncs at 19:58 and 20:00 with zero new orders. A controlled incoming message with Shopify purchase data and a photo automatically queued three candidates. A second import reused the batch. A newly arriving genuine customer order was not observed in this period.                                                                                      |
+| Email reply             | The existing operator-triggered studio reply was read back from Gmail Sent over read-only IMAP. Its In-Reply-To, actual recipient and complete text matched the stored intent. Its single JPEG was byte-identical to the selected preview. Recipient delivery and read status remain unmeasured.                                                                                |
+| Mobile                  | Web and Expo Web signed in and synchronized their selected candidate against the hosted backend. SDK 58 iOS and Android bundles were served on the LAN. The [native Android and Chrome workflow](https://github.com/22036845d/petstudio/actions/workflows/android.yml) exercises two independent clients against an ephemeral backend. Physical-handset acceptance is separate. |
+
+## Earlier milestone checks
+
+The following results are dated measurements from earlier builds.
 
 | Check                          | Observed result                                                                                                                                                                                                                                                                              |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,7 +68,7 @@ A separate 20 × 20 cm single-pet test used a cropped, slightly softened copy of
 
 ## Remaining live acceptance
 
-Complete Microsoft personal-account consent when available. Validate an operator-selected reply in the isolated Gmail test workspace and check the actual test inbox. Verify the native Expo Go workflow on a phone.
+Observe a new genuine customer email arriving directly in the connected Gmail inbox and open its resulting batch. Physical-handset sign-in and rendering remain unverified. Microsoft authorization is paused at the operator’s request.
 
 ## Private square headshot verification, December 1
 

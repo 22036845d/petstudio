@@ -1,8 +1,8 @@
 # PetStudio
 
-A composition and email reply workspace for Uncle Pet Museum. Shopify supplies purchased portrait specifications; customers reply with photos through the existing Outlook email flow. PetStudio groups the material, automatically schedules three reference-based compositions, and lets the operator select an image, edit an English reply, and click Send once.
+A composition and email reply workspace for Uncle Pet Museum. Shopify supplies the purchased portrait specifications. The hosted workbench reads incoming photos and requests from its connected Gmail inbox. PetStudio groups the material, automatically schedules three reference-based compositions, and lets the operator select an image, edit an English reply, and click Send once.
 
-**Current verification.** The local and hosted Convex backends read a real Shopify order through a dedicated read-only app. A private test copy of the associated Outlook request reached Gmail with its reference photo. Importing that Gmail message and the purchased specification automatically produced three distinct OpenAI image edits. The preview below shows the operator-authorized sample. The production Convex deployment also authenticated to Gmail via IMAP and SMTP, and a direct sync reused the same batch. An operator click starts the actual test reply. See [verification](docs/VERIFICATION.md) and the [Gmail test setup](docs/GMAIL-TEST.md).
+**Verified on December 1.** The hosted service read real Shopify specifications and checked Gmail in the background. Nine private order replays produced 27 different 3072 × 3072 OpenAI compositions. A separate operator-triggered reply has a confirmed Gmail Sent record. The preview below uses an authorized public example. [Verification](docs/VERIFICATION.md) · [Mailbox setup](docs/DEPLOYMENT.md)
 
 [Production workspace](https://petstudio-lyart.vercel.app) · [Public example](https://petstudio-lyart.vercel.app/demo) · [30-second screen recording](https://petstudio-lyart.vercel.app/demo-media/public-gallery.webm) · [GitHub Actions](https://github.com/22036845d/petstudio/actions)
 
@@ -10,11 +10,11 @@ A composition and email reply workspace for Uncle Pet Museum. Shopify supplies p
 
 ## Product flow
 
-1. Click **同步订单**, or enable bounded five-minute incremental sync in Settings.
+1. In an enabled workspace, Convex checks new mail every five minutes while the website is closed. **同步订单** runs the same import on demand.
 2. Shopify and related customer messages pass through the same import pipeline. Photos are stored privately and content-deduplicated. Available purchased specifications and photos automatically create an immutable snapshot and exactly three independent candidate jobs. There is no review/confirm-before-generation state.
 3. View A/B/C first. Each candidate reports its own queued/generating/completed/failed state. A failed candidate can be retried independently, within a configured limit. Open an image to compare reference photos.
 4. Choose a completed candidate. Selection never sends email. The source message, actual Reply-To recipient, subject, selected thumbnail and editable text are visible beside Send.
-5. Click **发送回复与所选图片**. The server freezes the intent and runs linked Graph createReply → final body → image attachment → send. No second confirmation or manual Outlook draft step is required. Submitted, confirmed-sent-record, failed and unknown are separate states. Customer approval remains a separate pending business state.
+5. Click **发送回复与所选图片** or a candidate’s **选择并发送**. The server records the selected image, original message, recipient and current text. Gmail replies in the source thread with a JPEG attachment. The Microsoft adapter uses a linked reply draft when separately authorized. Submission, a confirmed sent record, failure and an unknown outcome have distinct states. The customer’s approval stays pending.
 6. Below the images and reply, inspect purchased specs, original/Chinese requirements, photo correspondence, provenance and adopted assumptions. Add corrections and generate another batch while retaining history.
 
 The exact initial reply is:
@@ -25,7 +25,7 @@ Editing changes only the current reply. **保存为默认回复** is a separate 
 
 ## Reviewing and replying
 
-The Web workbench puts the purchased format, source-linked customer requests, three compositions and editable reply on one desktop screen. Click **选择** to mark a candidate or **选择并发送** to reply to the displayed source email with that candidate and the current editor text. Both send buttons share server-side attachment checks and delivery deduplication. A Gmail replay always shows its test recipient. Previous and next order controls follow the order list; the left and right arrow keys navigate outside text entry and image comparison. Each order keeps its own unsent reply in the current browser tab. The list shows private thumbnails of completed compositions.
+The Web workbench puts the purchased format, source-linked customer requests, three compositions and editable reply on one desktop screen. Click **选择** to mark a candidate or **选择并发送** to reply to the displayed source email with that candidate and the current editor text. Both send buttons share server-side attachment checks and delivery deduplication. A registered studio copy displays its actual reply destination. Previous and next order controls follow the order list; the left and right arrow keys navigate outside text entry and image comparison. Each order keeps its own unsent reply in the current browser tab. The list shows private thumbnails of completed compositions.
 
 With the local development servers and synthetic test account running, `pnpm test:workbench` checks desktop viewport fit, a private list thumbnail and a double-click quick send against the synthetic mailbox.
 
@@ -115,6 +115,8 @@ The browser check uses synthetic images. It validates the actual frontend compon
 
 ## Mobile
 
+On a phone, open the [native workspace launcher](https://petstudio-lyart.vercel.app/phone) and tap the button for iPhone or Android. The launcher opens the matching SDK 58 bundle in Expo Go over HTTPS. The phone uses the same Convex workspace as the website. The local Wi-Fi workflow below is also available for development.
+
 ```sh
 pnpm mobile:lan  # local backend only: verify both LAN endpoints and configure Expo
 pnpm dev:mobile  # Expo Go QR, port 8084
@@ -155,7 +157,7 @@ The hosted application uses [Vercel](https://petstudio-lyart.vercel.app) and [Co
 - Candidate concurrency defaults to two and per-image attempts to two (configurable 1–3). A timeout is visible and does not cause unlimited automatic paid retries. Output duplicates within a batch are rejected. The preview preserves the ordered ratio by containment/padding, never stretching or cropping; the full model output is kept.
 - Initial mail sync is limited to the recent inbox and explicitly related conversation context. Stored Graph delta/next cursors and Shopify pagination avoid whole-mailbox scans. Current bounds are 200 orders, 100 items/order and 200 messages/attachments per related context. Unsupported oversized inputs fail visibly; historical/all-folder imports and webhooks are not claimed.
 - One server send intent per artwork/batch/source message prevents double-click and concurrent-client duplicates. Ambiguous provider outcomes are reconciled before any retry; an unknown send is not blindly recreated. No absolute exactly-once, receipt/read tracking or automatic customer approval is claimed.
-- Shopify reads, Gmail IMAP/SMTP login and an actual three-image OpenAI batch have been verified. End-to-end test delivery awaits the operator’s Send click. Production Microsoft consent and a physical Expo Go check remain open. See the [handoff](docs/HANDOFF.md) and [three-minute walkthrough](docs/DEMO.md).
+- The hosted checks cover Shopify reads, background Gmail checks, real OpenAI image generation and a threaded reply in Gmail Sent. A fresh genuine customer order arriving during unattended polling and a physical handset are separate live acceptance checks. Microsoft mailbox authorization is paused. [Handoff](docs/HANDOFF.md) · [Three-minute walkthrough](docs/DEMO.md)
 
 ## Attribution
 

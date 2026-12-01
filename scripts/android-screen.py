@@ -79,6 +79,10 @@ if sys.argv[1] == "select":
     adb("shell", "input", "tap", *locate("#TEST-100", seconds=60))
     tap_id("candidate-A-choose", scroll=True)
     locate("candidate-A-selected", exact_id=True)
+elif sys.argv[1] == "preview":
+    locate("login-email", exact_id=True, seconds=140)
+    locate("login-submit", exact_id=True)
+    print("Hosted native bundle rendered the PetStudio sign-in form in Android Expo Go.")
 elif sys.argv[1] == "observe":
     locate("candidate-B-selected", exact_id=True, scroll=True)
 else:
