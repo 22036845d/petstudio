@@ -1,6 +1,6 @@
 # Deployment and independent service authorization
 
-These instructions prepare a real deployment. A successful local build or a connected chat tool is not evidence of a deployed integration.
+The running instance uses [Vercel](https://petstudio-lyart.vercel.app) and [Convex Cloud](https://dashboard.convex.dev/t/qq2108168307/petstudio/affable-fly-175). Its client endpoint is `https://affable-fly-175.convex.cloud`, and its Better Auth / HTTP endpoint is `https://affable-fly-175.convex.site`. Follow the steps below for another installation.
 
 ## Convex Cloud
 

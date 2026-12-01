@@ -1,0 +1,9 @@
+**/.env*
+**/.demo/**
+**/.convex/**
+**/test-results/**
+**/node_modules/**
+**/dist*/**
+**/.expo/**
+**/.turbo/**
+**/*.log

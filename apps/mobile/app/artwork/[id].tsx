@@ -104,6 +104,9 @@ function Editor({
           {target?.gmailTest ? "Gmail 测试收件人" : "收件人"}：
           {target?.recipients.join(", ") ?? "未关联顾客来信"}
         </Text>
+        {target && !target.mailboxConnected && (
+          <Text style={s.meta}>邮箱尚未接通，可先选图并编辑回复。</Text>
+        )}
         <Text style={s.meta}>原主题：{target?.subject ?? "—"}</Text>
         <Text style={s.body}>所选图片：{chosen ? `候选 ${chosen.label}` : "请先选图"}</Text>
         {chosen && <PrivateImage candidateId={chosen._id} />}
@@ -115,7 +118,9 @@ function Editor({
           onChangeText={setBody}
         />
         <Button
-          disabled={task.busy || !chosen || !target || !body.trim() || Boolean(existing)}
+          disabled={
+            task.busy || !chosen || !target?.mailboxConnected || !body.trim() || Boolean(existing)
+          }
           primary
           onPress={() => {
             if (!chosen || !target || sending.current) return;

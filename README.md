@@ -2,7 +2,9 @@
 
 A composition and email reply workspace for Uncle Pet Museum. Shopify supplies purchased portrait specifications; customers reply with photos through the existing Outlook email flow. PetStudio groups the material, automatically schedules three reference-based compositions, and lets the operator select an image, edit an English reply, and click Send once.
 
-**Current verification.** The local Convex backend read a real Shopify order through a dedicated read-only app. A private test copy of the associated Outlook request reached Gmail with its reference photo. Importing that Gmail message and the purchased specification automatically produced three distinct OpenAI image edits. The preview below shows the operator-authorized sample. Direct Gmail authentication and sent-folder reconciliation require the test mailbox's app password. See [verification](docs/VERIFICATION.md) and the [Gmail test setup](docs/GMAIL-TEST.md).
+**Current verification.** The local and hosted Convex backends read a real Shopify order through a dedicated read-only app. A private test copy of the associated Outlook request reached Gmail with its reference photo. Importing that Gmail message and the purchased specification automatically produced three distinct OpenAI image edits. The preview below shows the operator-authorized sample. The production Convex deployment also authenticated to Gmail via IMAP and SMTP, and a direct sync reused the same batch. An operator click starts the actual test reply. See [verification](docs/VERIFICATION.md) and the [Gmail test setup](docs/GMAIL-TEST.md).
+
+[Production workspace](https://petstudio-lyart.vercel.app) · [Public example](https://petstudio-lyart.vercel.app/demo) · [GitHub Actions](https://github.com/22036845d/petstudio/actions)
 
 ![Reference photo and three independently generated composition candidates](docs/demo-media/composition-example.jpg)
 
@@ -96,6 +98,17 @@ pnpm dev:mobile  # Expo Go QR, port 8084
 
 Set `apps/mobile/.env.local` using its `.env.example`; both endpoints must address the same backend used by Web and be reachable from the phone. Use Expo Go for SDK 58 or a compatible development build. The native `petstudio://` scheme and SecureStore are configured. Local LAN and production callback details are in [deployment instructions](docs/DEPLOYMENT.md).
 
+To launch against the hosted workspace on a phone connected to the same Wi-Fi:
+
+```sh
+EXPO_NO_DOTENV=1 \
+EXPO_PUBLIC_CONVEX_URL=https://affable-fly-175.convex.cloud \
+EXPO_PUBLIC_CONVEX_SITE_URL=https://affable-fly-175.convex.site \
+pnpm dev:mobile
+```
+
+Scan Metro’s QR code and use a provisioned workspace login. If the Mac’s LAN address changes, update the exact Expo origin in Convex as described in the deployment instructions.
+
 To verify native JavaScript packaging independently:
 
 ```sh
@@ -107,13 +120,7 @@ pnpm --filter @petstudio/mobile exec expo export --platform android --dev --no-m
 
 See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for Convex Cloud, Vercel, Shopify, Microsoft personal-account OAuth, API model credentials and the required real-service smoke test. Environment examples contain variable names and placeholders only. Credentials are server-only or AES-GCM encrypted with workspace/account binding; authenticated file reads return bytes rather than permanent public Storage URLs.
 
-GitHub repository URL: **pending account authorization and publication**.
-
-Vercel production URL: **pending account authorization and deployment**.
-
-Convex Cloud deployment: **pending account authorization**.
-
-No temporary static preview is presented as a working production integration.
+The hosted application uses [Vercel](https://petstudio-lyart.vercel.app) and [Convex Cloud](https://affable-fly-175.convex.cloud). The [public comparison](https://petstudio-lyart.vercel.app/demo) shows one authorized pet reference and its three real candidates. Workspace membership is required to access orders, email or private images. Source and workflow runs are available on [GitHub](https://github.com/22036845d/petstudio).
 
 ## Reliability and limits
 
@@ -124,7 +131,7 @@ No temporary static preview is presented as a working production integration.
 - Candidate concurrency defaults to two and per-image attempts to two (configurable 1–3). A timeout is visible and does not cause unlimited automatic paid retries. Output duplicates within a batch are rejected. The preview preserves the ordered ratio by containment/padding, never stretching or cropping; the full model output is kept.
 - Initial mail sync is limited to the recent inbox and explicitly related conversation context. Stored Graph delta/next cursors and Shopify pagination avoid whole-mailbox scans. Current bounds are 200 orders, 100 items/order and 200 messages/attachments per related context. Unsupported oversized inputs fail visibly; historical/all-folder imports and webhooks are not claimed.
 - One server send intent per artwork/batch/source message prevents double-click and concurrent-client duplicates. Ambiguous provider outcomes are reconciled before any retry; an unknown send is not blindly recreated. No absolute exactly-once, receipt/read tracking or automatic customer approval is claimed.
-- Live AI/service integration, physical Expo Go validation and hosted CI/deployment need the remaining credentials and test mailbox. See [handoff](docs/HANDOFF.md) for the concrete remaining work and [three-minute walkthrough](docs/DEMO.md).
+- Shopify reads, Gmail IMAP/SMTP login and an actual three-image OpenAI batch have been verified. End-to-end test delivery awaits the operator’s Send click. Production Microsoft consent and a physical Expo Go check remain open. See the [handoff](docs/HANDOFF.md) and [three-minute walkthrough](docs/DEMO.md).
 
 ## Attribution
 

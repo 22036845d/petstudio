@@ -12,6 +12,7 @@ export const target = query({
     v.object({
       sourceMessageId: v.id("messages"),
       gmailTest: v.boolean(),
+      mailboxConnected: v.boolean(),
       recipients: v.array(v.string()),
       subject: v.string(),
     }),
@@ -24,9 +25,18 @@ export const target = query({
       .order("desc")
       .first();
     if (!message) return null;
+    const connection = await ctx.db
+      .query("connections")
+      .withIndex("by_workspace_provider", (q) =>
+        q.eq("workspace", artwork.workspace).eq("provider", message.provider ?? "microsoft"),
+      )
+      .unique();
     return {
       sourceMessageId: message._id,
       gmailTest: message.provider === "gmail",
+      mailboxConnected: Boolean(
+        connection?.enabled && emailKey(connection.account) === emailKey(message.account),
+      ),
       recipients: message.replyTo.length ? message.replyTo : [message.from],
       subject: message.subject,
     };
@@ -99,7 +109,13 @@ export const request = mutation({
       .query("sendAttempts")
       .withIndex("by_dedupe", (q) => q.eq("workspace", user.workspace).eq("dedupeKey", dedupeKey))
       .unique();
-    if (existing) return existing._id;
+    if (existing) {
+      if (existing.candidateId !== a.candidateId || existing.body !== a.body)
+        fail("ALREADY_SUBMITTED", "这批构图已有发送记录。请查看记录中的图片和正文。");
+      return existing._id;
+    }
+    if (artwork.selectedCandidate !== candidate._id)
+      fail("SELECTION_CHANGED", "当前所选构图已改变。请查看最新选择后再发送。");
     const id = await ctx.db.insert("sendAttempts", {
       workspace: user.workspace,
       artworkId: artwork._id,

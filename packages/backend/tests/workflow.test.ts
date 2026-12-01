@@ -331,8 +331,33 @@ describe("authorization and send intent", () => {
       (await f.owner.query(api.pipeline.detail, { artworkId: f.art._id })).artwork.customerApproval,
     ).toBe("pending");
   });
+  it("rejects a stale selection and preserves the first submitted text across clients", async () => {
+    const f = await ready();
+    const intent = {
+      artworkId: f.art._id,
+      sourceMessageId: f.messageId,
+      candidateId: f.a._id,
+      intentKey: "web-stale",
+      body: "Approved text",
+    };
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.b._id });
+    await expect(f.owner.mutation(api.mail.request, intent)).rejects.toThrow("所选构图已改变");
+    expect((await f.owner.query(api.pipeline.detail, { artworkId: f.art._id })).sends).toHaveLength(
+      0,
+    );
+    await f.owner.mutation(api.mail.request, { ...intent, candidateId: f.b._id });
+    await expect(
+      f.owner.mutation(api.mail.request, {
+        ...intent,
+        candidateId: f.b._id,
+        intentKey: "phone",
+        body: "Other text",
+      }),
+    ).rejects.toThrow("已有发送记录");
+  });
   it("deduplicates double-click and cross-device requests with different client keys", async () => {
     const f = await ready();
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.a._id });
     const args = {
       artworkId: f.art._id,
       candidateId: f.a._id,
@@ -351,6 +376,7 @@ describe("authorization and send intent", () => {
   });
   it("changing defaults cannot rewrite a send snapshot", async () => {
     const f = await ready();
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.a._id });
     const id = await f.owner.mutation(api.mail.request, {
       artworkId: f.art._id,
       candidateId: f.a._id,
@@ -363,6 +389,7 @@ describe("authorization and send intent", () => {
   });
   it("claims one worker, rejects illegal transitions and never blindly retries an unknown send", async () => {
     const f = await ready();
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.a._id });
     const id = await f.owner.mutation(api.mail.request, {
       artworkId: f.art._id,
       candidateId: f.a._id,
@@ -402,6 +429,7 @@ describe("authorization and send intent", () => {
 describe("durable send worker with a controlled Graph transport", () => {
   async function configured() {
     const f = await ready();
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.b._id });
     vi.stubEnv("CONNECTION_SEAL_KEY", btoa("12345678901234567890123456789012"));
     const encrypted = await seal("studio:microsoft:studio@example.test", {
       accessToken: "mock-token",
@@ -570,6 +598,7 @@ describe("Gmail test workspace", () => {
         contentHash: "result",
       }),
     );
+    await account.mutation(api.pipeline.select, { candidateId: chosen._id });
     const args = {
       artworkId: art!._id,
       candidateId: chosen._id,

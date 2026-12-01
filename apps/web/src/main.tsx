@@ -16,6 +16,7 @@ import { Palette, Grid2X2, Settings, LogOut } from "lucide-react";
 import { authClient, convex } from "./session";
 import { useTask } from "./ui";
 import { Orders, Workbench, SettingsPage } from "./studio";
+import { PublicDemo } from "./PublicDemo";
 import "./style.css";
 function Login() {
   const [email, setEmail] = useState(""),
@@ -40,11 +41,10 @@ function Login() {
           <br />
           选好你喜欢的一张，写下建议，回复顾客。
         </p>
-        <div className="login-art" aria-hidden="true">
-          <span>🐕</span>
-          <span>🐈</span>
-          <span>🐩</span>
-        </div>
+        <Link to="/demo" className="login-sample">
+          <img src="/demo-media/b.webp" alt="两只狗的实际构图示例" width="150" height="150" />
+          <span>查看三张真实构图 ↗</span>
+        </Link>
         <small>构图建议由 AI 辅助生成，发送由你决定。</small>
       </section>
       <form
@@ -173,21 +173,25 @@ function Shell() {
     <Login />
   );
 }
-const root = createRootRoute({ component: Shell });
-const index = createRoute({ getParentRoute: () => root, path: "/", component: Orders });
+const root = createRootRoute({ component: Outlet });
+const workspace = createRoute({ getParentRoute: () => root, id: "workspace", component: Shell });
+const demo = createRoute({ getParentRoute: () => root, path: "/demo", component: PublicDemo });
+const index = createRoute({ getParentRoute: () => workspace, path: "/", component: Orders });
 const detail = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => workspace,
   path: "/artworks/$id",
   component: () => (
     <Workbench key={detail.useParams().id} id={detail.useParams().id as Id<"artworks">} />
   ),
 });
 const settings = createRoute({
-  getParentRoute: () => root,
+  getParentRoute: () => workspace,
   path: "/settings",
   component: SettingsPage,
 });
-const router = createRouter({ routeTree: root.addChildren([index, detail, settings]) });
+const router = createRouter({
+  routeTree: root.addChildren([demo, workspace.addChildren([index, detail, settings])]),
+});
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;

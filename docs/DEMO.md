@@ -1,20 +1,18 @@
-# Three-minute demonstration
+# Three-minute PetStudio demonstration
 
-## Real-service demonstration — pending authorization
+The [public gallery](https://petstudio-lyart.vercel.app/demo) shows a real two-dog reference and the three generated compositions. Anyone can open, enlarge and compare them. The [signed-in workspace](https://petstudio-lyart.vercel.app) runs the order and reply flow below. Its Gmail test recipient is the studio mailbox.
 
-Use a dedicated test workspace, one authorized pet reference sample and a genuine incoming email from the explicitly approved test mailbox. Confirm the runtime credentials and test destination first. Do not send development mail to real customers.
+| Time      | What to show                                                                                                                                                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0:00–0:25 | Sign into the provisioned Gmail test workspace. Click **同步订单**. The backend reads the bound Gmail message and purchased Shopify item. Replaying the existing sample returns the previous batch without another model charge.                                |
+| 0:25–0:55 | Open the order. A, B and C appear first. The original import scheduled every image automatically, and the cards track their individual states. A fresh version with genuinely changed requirements can be shown separately when needed.                         |
+| 0:55–1:25 | Enlarge B beside the original photo, then compare C’s additional space. Below the candidates, show the purchased square canvas, two subjects, the original background-removal request, the Chinese summary and the photo mapping.                               |
+| 1:25–2:00 | Choose one candidate. Edit the English reply with a line break and emoji. Show the original subject, actual test recipient and selected image. Selection and editing leave send history unchanged.                                                              |
+| 2:00–2:35 | For an authorized test, click **发送回复与所选图片** once. Show the recorded submission and wait for reconciliation. Open the studio test inbox to check the exact body and attached JPEG when the reply arrives. Label pending or unknown states as displayed. |
+| 2:35–3:00 | In Expo Go open the same order. Show the synchronized selection and send history. Customer approval remains pending. End on the [hosted CI run list](https://github.com/22036845d/petstudio/actions).                                                           |
 
-- **0:00–0:30** — Log in. Show Shopify, Microsoft and model connection status. Click **同步订单** once. Show the imported purchased size, separate pet/person counts and matched incoming message. No requirements approval button is used.
-- **0:30–1:10** — Watch A/B/C progress independently. Real image latency is variable: prepare a previous real batch if needed and show the new batch's truthful pending state. Never label a queued or mocked image complete.
-- **1:10–1:40** — Open a completed candidate and compare reference photos. Below the three results, show original customer requirements, Chinese organization, subject/photo references and the chosen assumptions. Explain any recorded upgrade request while showing unchanged purchased specifications.
-- **1:40–2:15** — Select a candidate. Edit the English reply, preserving a line break and emoji. Point to the actual Reply-To recipient, original subject and selected thumbnail. Click Send once. Show the submitted status followed by confirmed Sent Items record; then verify the test mailbox received the correct image and exact edited text in the same conversation.
-- **2:15–2:45** — Sign into Expo Go with the same backend. Open the order, enlarge/choose another completed result and show the selection update on Web. Keep an edited local draft on the other client to demonstrate that realtime changes do not overwrite it.
-- **2:45–3:00** — Show send history, unchanged customer-approval state, test results and the actual hosted GitHub CI run. State current limits without inventing business metrics.
+The three independent image calls already finished. Capture a new batch’s waiting time honestly if demonstrating live generation. Only the operator’s chosen send action begins a test reply. A physical phone is required to demonstrate the native Expo Go sequence.
 
-## Currently executable local evidence
+## Repeatable local checks
 
-`pnpm test:integration` checks real Better Auth sessions, authenticated bytes and live Convex subscriptions. `pnpm test:e2e` drives Web and Expo Web with prominently labelled synthetic illustrations, checks selection/draft persistence, and verifies safe failure with a deliberately unusable mailbox credential. It never sends external email and does not validate the image supplier, Microsoft production authorization or a physical phone.
-
-Screenshots and test reports are written to ignored `test-results/`. They are development evidence, not proof of the pending real-service demonstration.
-
-The authorized two-dog comparison at [Reference / A / B / C](demo-media/composition-example.jpg) came from a real automatic batch. The private Gmail rehearsal uses the source binding in [Gmail test setup](GMAIL-TEST.md). Show the test recipient from the send panel.
+`pnpm test:integration` verifies real Better Auth sessions, authenticated image bytes and live Convex subscriptions. `pnpm test:e2e` drives Web and Expo Web with visibly synthetic fixtures, exercising selection, editable drafts and a safe mailbox failure. Screenshots and reports stay in ignored `test-results/`. The [provider verification record](VERIFICATION.md) and [Gmail setup](GMAIL-TEST.md) distinguish those checks from the real sample.

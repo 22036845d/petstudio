@@ -305,6 +305,7 @@ function WorkbenchLoaded({
                 {target?.gmailTest && "Gmail 测试回复 · "}
                 {target?.recipients.join(", ") ?? "无可回复顾客来信"}
               </dd>
+              {target && !target.mailboxConnected && <dd>邮箱尚未接通，可先选图并编辑回复。</dd>}
               <dt>原邮件主题</dt>
               <dd>{target?.subject ?? "—"}</dd>
               <dt>所选构图</dt>
@@ -340,7 +341,13 @@ function WorkbenchLoaded({
               </button>
               <button
                 className="primary"
-                disabled={!selected || !target || !body.trim() || task.busy || Boolean(existing)}
+                disabled={
+                  !selected ||
+                  !target?.mailboxConnected ||
+                  !body.trim() ||
+                  task.busy ||
+                  Boolean(existing)
+                }
                 onClick={() => {
                   if (!selected || !target || sending.current) return;
                   sending.current = true;

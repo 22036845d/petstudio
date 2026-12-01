@@ -899,3 +899,121 @@ summary {
     display: none;
   }
 }
+
+.login-sample {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin: 24px 0;
+  color: #345b43;
+  font-weight: 650;
+}
+.login-sample img {
+  width: 112px;
+  height: 112px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.public-sample {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 32px clamp(18px, 4vw, 64px);
+  color: #273f34;
+}
+.public-sample header,
+.public-sample footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #d6ded2;
+}
+.public-sample header .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.public-sample h1 {
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+  margin: 42px 0 12px;
+}
+.sample-spec,
+.sample-candidates figcaption p {
+  color: #58695d;
+}
+.sample-candidates {
+  margin: 28px 0 34px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 26px);
+}
+.sample-candidates figure {
+  margin: 0;
+}
+.sample-candidates figure button {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid #d6ded2;
+}
+.sample-candidates figure button img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  display: block;
+}
+.sample-candidates figure button svg {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  color: #345b43;
+}
+.sample-candidates figcaption {
+  padding: 12px 2px;
+}
+.sample-candidates figcaption p {
+  margin: 6px 0;
+}
+.sample-reference {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px 0;
+  border-top: 1px solid #d6ded2;
+}
+.sample-reference img {
+  width: min(25vw, 150px);
+  height: auto;
+  border-radius: 9px;
+}
+.sample-reference h2 {
+  font-size: 1.25rem;
+}
+.public-sample footer {
+  border-bottom: 0;
+  margin-top: 24px;
+  color: #345b43;
+}
+@media (max-width: 650px) {
+  .sample-candidates {
+    grid-template-columns: 1fr;
+  }
+  .public-sample header {
+    padding-bottom: 16px;
+  }
+  .public-sample .brand {
+    margin: 0;
+  }
+  .sample-reference {
+    align-items: flex-start;
+  }
+  .login-sample img {
+    width: 62px;
+    height: 62px;
+  }
+}
