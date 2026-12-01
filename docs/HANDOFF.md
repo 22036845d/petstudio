@@ -10,7 +10,7 @@ Local endpoints assigned during this run: Convex client `http://127.0.0.1:3212`,
 
 ## Verified local delivery
 
-`pnpm check`, 51 business tests, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. No physical phone, live model generation, real Graph send, cloud deployment or hosted CI completion is claimed. See `VERIFICATION.md` for exact conditions.
+`pnpm check`, 56 business tests, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. A later real OpenAI batch is recorded below. Physical phone, production Graph, hosting and CI require their own live checks. See `VERIFICATION.md` for exact conditions.
 
 ## External evidence
 
@@ -21,8 +21,8 @@ The upstream MIT source and current official Convex/Better Auth, Expo, Shopify, 
 ## Minimum remaining user inputs
 
 1. Verify GitHub, Vercel and Convex project ownership and CLI access. Logged-in dashboard tabs are now present, but this project has not been published or deployed to those services.
-2. A Microsoft Entra directory where an application can be registered, followed by a personal-account-capable client ID/secret and delegated mailbox consent. The currently signed-in developer account showed AADSTS16000 against Microsoft Services and no usable directory. The displayed developer-login address differs from the connected business-mailbox address; do not assume they identify the same mailbox. Signing in with the verified business address reached Microsoft unusual-sign-in SMS verification and is waiting for the owner. Whether that account already has an Azure directory remains unverified. Also required: an image API key with access and credit for reference-image edits. Shopify app credentials are already configured privately on the local backend.
-3. One explicitly approved test mailbox address and one sample permitted for model processing/public demonstration. A real candidate run and linked attachment-send test must use these before production readiness is claimed.
+2. A Microsoft Entra directory where an application can be registered, followed by a personal-account-capable client ID/secret and delegated mailbox consent. The currently signed-in developer account showed AADSTS16000 against Microsoft Services and no usable directory. The displayed developer-login address differs from the connected business-mailbox address; do not assume they identify the same mailbox. Signing in with the verified business address reached Microsoft unusual-sign-in SMS verification and is waiting for the owner. Whether that account already has an Azure directory remains unverified. An OpenAI project key has since been supplied privately and used for one real three-image batch. Shopify app credentials are already configured privately on the local backend.
+3. Gmail is the approved temporary test mailbox. A private copy arrived with a verified JPEG, and the operator authorized public demonstration of the pet material. Gmail direct access still requires the app password. The replay generated A/B/C independently. Complete the actual single-click test reply and sent-record checks after the mailbox is connected.
 4. A phone with SDK 58-compatible Expo Go or a development build to complete physical-device login, image selection and cross-client synchronization validation.
 
 The exact environment names, callbacks and deployment steps are in `DEPLOYMENT.md`. No new product preference decision or generation approval step is needed.

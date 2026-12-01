@@ -82,6 +82,8 @@ export const artworkFields = {
   updatedAt: v.number(),
 };
 export const messageFields = {
+  provider: v.optional(v.union(v.literal("gmail"), v.literal("microsoft"))),
+  originalOutlookId: v.optional(v.string()),
   workspace: v.string(),
   orderId: v.id("orders"),
   account: v.string(),
@@ -195,7 +197,7 @@ export const sendFields = {
 };
 export const connectionFields = {
   workspace: v.string(),
-  provider: v.union(v.literal("shopify"), v.literal("microsoft")),
+  provider: v.union(v.literal("shopify"), v.literal("microsoft"), v.literal("gmail")),
   account: v.string(),
   sealed: v.string(),
   enabled: v.boolean(),

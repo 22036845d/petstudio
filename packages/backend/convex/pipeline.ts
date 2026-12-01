@@ -5,6 +5,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { artworkAccess, member, fail } from "./access";
+import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
 import { getSettings } from "./settings";
 import {
   spec,
@@ -197,7 +198,9 @@ export const upsertMessage = internalMutation({
     if (
       !order ||
       order.workspace !== a.workspace ||
-      order.customerEmail.toLowerCase() !== a.from.toLowerCase() ||
+      (a.provider === "gmail"
+        ? !matchesRelay(gmailBinding(a.workspace), order, a)
+        : order.customerEmail.toLowerCase() !== a.from.toLowerCase()) ||
       a.from.toLowerCase() === a.account.toLowerCase()
     )
       fail("BAD_ASSOCIATION", "顾客来信归属不明确");

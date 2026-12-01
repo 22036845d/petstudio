@@ -3,6 +3,8 @@ import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { GraphClient, GraphError, assertReplySource, sendReply } from "./providers/graph";
+import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
+import { lookupMail, replyOptions, submitReply, replyId, matchesSent } from "./providers/gmail";
 export const send = internalAction({
   args: { attemptId: v.id("sendAttempts") },
   returns: v.null(),
@@ -11,8 +13,48 @@ export const send = internalAction({
     if (!row?.runId) return null;
     let sideEffect = false;
     try {
-      const { connection, order } = await ctx.runQuery(internal.mail.context, a);
+      const {
+        connection,
+        order,
+        source: frozenSource,
+      } = await ctx.runQuery(internal.mail.context, a);
       if (!connection.enabled) throw Error("邮箱连接已停用");
+      if (connection.provider === "gmail") {
+        const binding = gmailBinding(row.workspace);
+        if (!binding || !matchesRelay(binding, order, frozenSource))
+          throw Error("Gmail 测试来信与订单不符");
+        const original = await lookupMail(binding, row.sourceExternalId, "inbox");
+        if (!original) throw Error("Gmail 测试原邮件已不存在");
+        const preview = await ctx.storage.get(row.previewId);
+        if (!preview) throw Error("所选图片不存在");
+        const options = replyOptions(
+          binding,
+          original,
+          row,
+          Buffer.from(await preview.arrayBuffer()),
+        );
+        await ctx.runMutation(internal.mail.progress, {
+          ...a,
+          runId: row.runId,
+          status: "attaching",
+        });
+        await ctx.runMutation(internal.mail.progress, {
+          ...a,
+          runId: row.runId,
+          status: "submitting",
+          providerId: options.messageId,
+        });
+        sideEffect = true;
+        await submitReply(binding, options);
+        await ctx.runMutation(internal.mail.progress, {
+          ...a,
+          runId: row.runId,
+          status: "accepted",
+          providerId: options.messageId,
+        });
+        await ctx.scheduler.runAfter(5000, internal.mailWorker.reconcile, a);
+        return null;
+      }
       const graph = new GraphClient(
         await ctx.runAction(internal.connections.token, { id: connection._id }),
       );
@@ -95,8 +137,27 @@ export const reconcile = internalAction({
   returns: v.null(),
   handler: async (ctx, a) => {
     try {
-      const { attempt, connection } = await ctx.runQuery(internal.mail.context, a);
+      const { attempt, connection, order, source } = await ctx.runQuery(internal.mail.context, a);
       if (attempt.status === "confirmed") return null;
+      if (connection.provider === "gmail") {
+        const binding = gmailBinding(attempt.workspace);
+        if (!binding || !matchesRelay(binding, order, source)) throw Error("测试连接与原邮件不符");
+        const id = replyId(binding, attempt.dedupeKey),
+          mail = await lookupMail(binding, id, "sent");
+        const preview = await ctx.storage.get(attempt.previewId);
+        const confirmed = Boolean(
+          mail &&
+          preview &&
+          matchesSent(binding, mail, attempt, new Uint8Array(await preview.arrayBuffer())),
+        );
+        await ctx.runMutation(internal.mail.reconciliation, {
+          ...a,
+          confirmed,
+          providerId: id,
+          ...(confirmed ? {} : { error: "Gmail 已发送记录尚未核实，请稍后重查" }),
+        });
+        return null;
+      }
       const graph = new GraphClient(
         await ctx.runAction(internal.connections.token, { id: connection._id }),
       );

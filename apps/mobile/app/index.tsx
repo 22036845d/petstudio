@@ -53,7 +53,7 @@ export default function Orders() {
       {orders?.length === 0 && (
         <View style={s.card}>
           <Text style={s.subtitle}>等待第一份照片</Text>
-          <Text style={s.body}>在网页端连接商店及 Outlook 后，即可同步订单。</Text>
+          <Text style={s.body}>在网页端连接商店和工作区邮箱后，即可同步订单。</Text>
         </View>
       )}
       <Button onPress={() => void authClient.signOut()}>退出登录</Button>

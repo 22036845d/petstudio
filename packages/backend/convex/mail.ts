@@ -3,13 +3,15 @@ import { hash, emailKey } from "@petstudio/domain";
 import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { artworkAccess, fail, bounded } from "./access";
-import { sendDoc, sendStatus, connectionDoc, orderDoc } from "./schema";
+import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
+import { messageDoc, sendDoc, sendStatus, connectionDoc, orderDoc } from "./schema";
 export const target = query({
   args: { artworkId: v.id("artworks") },
   returns: v.union(
     v.null(),
     v.object({
       sourceMessageId: v.id("messages"),
+      gmailTest: v.boolean(),
       recipients: v.array(v.string()),
       subject: v.string(),
     }),
@@ -24,6 +26,7 @@ export const target = query({
     if (!message) return null;
     return {
       sourceMessageId: message._id,
+      gmailTest: message.provider === "gmail",
       recipients: message.replyTo.length ? message.replyTo : [message.from],
       subject: message.subject,
     };
@@ -73,14 +76,16 @@ export const request = mutation({
       source.orderId !== artwork.orderId ||
       source.workspace !== user.workspace ||
       !order ||
-      emailKey(source.from) !== emailKey(order.customerEmail) ||
+      (source.provider === "gmail"
+        ? !matchesRelay(gmailBinding(user.workspace), order, source)
+        : emailKey(source.from) !== emailKey(order.customerEmail)) ||
       emailKey(source.from) === emailKey(source.account)
     )
       fail("INVALID_SOURCE", "必须回复本订单对应的顾客来信");
     const connection = await ctx.db
       .query("connections")
       .withIndex("by_workspace_provider", (q) =>
-        q.eq("workspace", user.workspace).eq("provider", "microsoft"),
+        q.eq("workspace", user.workspace).eq("provider", source.provider ?? "microsoft"),
       )
       .unique();
     if (!connection?.enabled || emailKey(connection.account) !== emailKey(source.account))
@@ -135,21 +140,33 @@ export const claim = internalMutation({
 });
 export const context = internalQuery({
   args: { attemptId: v.id("sendAttempts") },
-  returns: v.object({ attempt: sendDoc, connection: connectionDoc, order: orderDoc }),
+  returns: v.object({
+    attempt: sendDoc,
+    connection: connectionDoc,
+    order: orderDoc,
+    source: messageDoc,
+  }),
   handler: async (ctx, a) => {
     const attempt = await ctx.db.get(a.attemptId);
     if (!attempt) fail("NOT_FOUND", "发送记录不存在");
     const art = await ctx.db.get(attempt.artworkId),
       connection = await ctx.db.get(attempt.connectionId);
     const order = art ? await ctx.db.get(art.orderId) : null;
+    const source = await ctx.db.get(attempt.sourceMessageId);
     if (
       !connection ||
       !order ||
+      !source ||
+      source.workspace !== attempt.workspace ||
+      source.orderId !== order._id ||
+      source.externalId !== attempt.sourceExternalId ||
+      (source.provider ?? "microsoft") !== connection.provider ||
+      emailKey(source.account) !== emailKey(connection.account) ||
       connection.workspace !== attempt.workspace ||
       order.workspace !== attempt.workspace
     )
       fail("BAD_SCOPE", "发送权限不匹配");
-    return { attempt, connection, order };
+    return { attempt, connection, order, source };
   },
 });
 export const progress = internalMutation({

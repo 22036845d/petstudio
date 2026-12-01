@@ -43,6 +43,10 @@ Use the canonical `myshopifyDomain` returned by the shop API for `SHOPIFY_SHOP`,
 
 The initial import is bounded to recent orders; Shopify's standard order access window still applies. Do not request `read_all_orders` unless a later business requirement warrants it. No import, image generation or customer email is triggered merely by verifying the connection.
 
+## Temporary Gmail test workspace
+
+See [Gmail setup and verified-source replay](GMAIL-TEST.md). Demo users see the actual test recipient before sending.
+
 ## Personal Outlook / Microsoft Graph
 
 Register an application supporting personal Microsoft accounts (or personal + organizational accounts). For the verified personal-mailbox use case, `MICROSOFT_TENANT=consumers`; a deliberately configured multi-tenant app can use `common`.

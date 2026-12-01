@@ -12,15 +12,19 @@ async function start(ctx: MutationCtx, workspace: string) {
     .first();
   if (previous?.state === "running" && previous.startedAt > Date.now() - 600000)
     return previous._id;
+  const mailboxProvider = workspace === "gmail-test" ? "gmail" : "microsoft";
   const connections = await ctx.db
     .query("connections")
     .withIndex("by_workspace_provider", (q) => q.eq("workspace", workspace))
     .collect();
   if (
     !connections.some((c) => c.provider === "shopify" && c.enabled) ||
-    !connections.some((c) => c.provider === "microsoft" && c.enabled)
+    !connections.some((c) => c.provider === mailboxProvider && c.enabled)
   )
-    fail("CONNECTION_REQUIRED", "请先连接 Shopify 及 Outlook");
+    fail(
+      "CONNECTION_REQUIRED",
+      mailboxProvider === "gmail" ? "请先连接测试 Gmail 和 Shopify" : "请先连接 Shopify 及 Outlook",
+    );
   const runId = await ctx.db.insert("syncRuns", {
     workspace,
     state: "running",

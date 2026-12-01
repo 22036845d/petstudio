@@ -1,1 +1,1 @@
-{ "node": { "externalPackages": ["sharp"] } }
+{ "node": { "externalPackages": ["sharp", "imapflow", "mailparser", "nodemailer"] } }

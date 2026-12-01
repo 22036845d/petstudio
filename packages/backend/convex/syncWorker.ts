@@ -1,17 +1,10 @@
 "use node";
-import sharp from "sharp";
+import { storeOrder, storePhoto, shouldLoadPhoto } from "./providers/importMaterial";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import {
-  normalizeSpec,
-  associateMail,
-  usablePhoto,
-  hashBytes,
-  emailKey,
-  stripQuoted,
-} from "@petstudio/domain";
+import { associateMail, emailKey, stripQuoted } from "@petstudio/domain";
 import { ordersPage } from "./providers/shopify";
 import { GraphClient, type GraphMessage } from "./providers/graph";
 type MailPage = { value: GraphMessage[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string };
@@ -31,6 +24,11 @@ export const run = internalAction({
     let imported = 0;
     const touched = new Set<Id<"orders">>();
     try {
+      if (workspace === "gmail-test") {
+        await ctx.runAction(internal.gmailTest.sync, { workspace });
+        await ctx.runMutation(internal.sync.finish, { runId, imported: 1 });
+        return null;
+      }
       const connections = await ctx.runQuery(internal.connections.forWorkspace, { workspace }),
         shop = connections.find((c) => c.provider === "shopify" && c.enabled),
         mail = connections.find((c) => c.provider === "microsoft" && c.enabled);
@@ -42,30 +40,7 @@ export const run = internalAction({
       for (let page = 0; page < 4; page++) {
         const orders = await ordersPage(shop.account, shopToken, shop.watermark - 120000, after);
         for (const order of orders.nodes) {
-          const orderId = await ctx.runMutation(internal.pipeline.upsertOrder, {
-            order: {
-              workspace,
-              shop: shop.account,
-              externalId: order.id,
-              number: order.name,
-              customerEmail: emailKey(order.email ?? ""),
-              note: order.note ?? "",
-              updatedAt: Date.parse(order.updatedAt),
-              status: order.email ? "waiting" : "error",
-              ...(!order.email ? { error: "Shopify 订单没有顾客邮箱，不能可靠关联来信" } : {}),
-            },
-            items: order.lineItems.nodes.map((item) => ({
-              lineItemId: item.id,
-              quantity: item.quantity,
-              title: item.title,
-              rawOptions: JSON.stringify({
-                variant: item.variantTitle,
-                attributes: item.customAttributes,
-                options: item.variant?.selectedOptions,
-              }),
-              spec: normalizeSpec(item),
-            })),
-          });
+          const orderId = await storeOrder(ctx, workspace, shop.account, order);
           touched.add(orderId);
         }
         after = orders.pageInfo.hasNextPage ? (orders.pageInfo.endCursor ?? undefined) : undefined;
@@ -178,77 +153,30 @@ export const run = internalAction({
           const list: { value: Attachment[]; "@odata.nextLink"?: string } =
             await graph.request(path);
           for (const meta of list.value) {
-            if (meta.contentType.startsWith("image/") && meta.size > 20 * 1024 * 1024)
-              throw Error("相关邮件有超过 20 MiB 的照片，本次未忽略后继续生成；请提供可处理版本");
-            if (/image\/(heic|heif)/i.test(meta.contentType))
-              throw Error(
-                "相关邮件包含 HEIC/HEIF 原图，当前预处理不支持；请转换为 JPEG/PNG 后重新同步",
-              );
+            const photo = {
+              name: meta.name,
+              contentType: meta.contentType,
+              size: meta.size,
+              inline: meta.isInline,
+            };
             if (
               meta["@odata.type"] !== "#microsoft.graph.fileAttachment" ||
-              !usablePhoto({
-                contentType: meta.contentType,
-                size: meta.size,
-                name: meta.name,
-                inline: meta.isInline,
-              })
+              !shouldLoadPhoto(photo)
             )
               continue;
             const full = await graph.request<Attachment>(
               `/me/messages/${encodeURIComponent(m.id)}/attachments/${encodeURIComponent(meta.id)}`,
             );
-            if (!full.contentBytes) throw Error("相关图片附件暂时无法读取，未触发不完整生成");
-            const bytes = new Uint8Array(Buffer.from(full.contentBytes, "base64"));
-            let dimensions;
-            try {
-              dimensions = await sharp(Buffer.from(bytes)).metadata();
-            } catch {
-              throw Error("相关图片附件无法解码，未静默忽略该照片");
-            }
-            if (
-              !usablePhoto({
-                contentType: meta.contentType,
-                size: bytes.length,
-                width: dimensions.width,
-                height: dimensions.height,
-                name: meta.name,
-                inline: meta.isInline,
-              })
-            )
-              continue;
-            const storageId = await ctx.storage.store(
-              new Blob([bytes], { type: meta.contentType }),
+            if (!full.contentBytes) throw Error("相关图片附件无法读取，未继续生成");
+            await storePhoto(
+              ctx,
+              workspace,
+              order._id,
+              messageId,
+              meta.id,
+              photo,
+              Buffer.from(full.contentBytes, "base64"),
             );
-            const previewBytes = await sharp(Buffer.from(bytes))
-              .rotate()
-              .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
-              .jpeg({ quality: 85 })
-              .toBuffer();
-            const previewId = await ctx.storage.store(
-              new Blob([new Uint8Array(previewBytes)], { type: "image/jpeg" }),
-            );
-            let used = false;
-            try {
-              const result = await ctx.runMutation(internal.pipeline.attachAsset, {
-                workspace,
-                orderId: order._id,
-                storageId,
-                previewId,
-                hash: hashBytes(bytes),
-                name: meta.name,
-                contentType: meta.contentType,
-                size: bytes.length,
-                width: dimensions.width!,
-                height: dimensions.height!,
-                sources: [{ messageId, attachmentId: meta.id }],
-              });
-              used = result.used;
-            } finally {
-              if (!used) {
-                await ctx.storage.delete(storageId);
-                await ctx.storage.delete(previewId);
-              }
-            }
           }
           path = list["@odata.nextLink"];
         }

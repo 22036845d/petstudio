@@ -32,6 +32,7 @@ export const list = query({
     ),
     modelConfigured: v.boolean(),
     microsoftConfigured: v.boolean(),
+    gmailTestWorkspace: v.boolean(),
   }),
   handler: async (ctx) => {
     const { workspace } = await member(ctx);
@@ -49,6 +50,7 @@ export const list = query({
       })),
       modelConfigured: Boolean(process.env.OPENAI_API_KEY),
       microsoftConfigured: Boolean(process.env.MICROSOFT_CLIENT_ID),
+      gmailTestWorkspace: workspace === "gmail-test",
     };
   },
 });
@@ -106,6 +108,7 @@ export const token = internalAction({
   handler: async (ctx, { id }): Promise<string> => {
     const c = await ctx.runQuery(internal.connections.get, { id });
     if (!c || !c.enabled) throw Error("外部连接不可用");
+    if (c.provider === "gmail") throw Error("此邮箱使用 Gmail 测试连接");
     const scope = `${c.workspace}:${c.provider}:${c.account}`,
       secret = await unseal(scope, c.sealed);
     if (c.provider === "shopify") {

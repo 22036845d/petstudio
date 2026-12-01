@@ -20,7 +20,9 @@
     "test:e2e": "node scripts/e2e.mjs",
     "init:local": "node scripts/init-local.mjs",
     "dev:backend:slow": "DATABASE_UDF_USER_TIMEOUT_SECONDS=10 pnpm --filter @petstudio/backend dev",
-    "mobile:lan": "node scripts/mobile-lan.mjs"
+    "mobile:lan": "node scripts/mobile-lan.mjs",
+    "setup:keys": "node scripts/runtime-keys.mjs",
+    "test:gmail-replay": "node scripts/gmail-replay.mjs"
   },
   "devDependencies": {
     "@edge-runtime/vm": "5.0.0",

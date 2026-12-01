@@ -479,3 +479,121 @@ describe("durable send worker with a controlled Graph transport", () => {
     expect(calls.filter((c) => c.endsWith("/send"))).toHaveLength(1);
   });
 });
+
+describe("Gmail test workspace", () => {
+  it("accepts the owner's pinned relay, deduplicates its batch and freezes one reply to the test sender", async () => {
+    const workspace = "gmail-test",
+      sender = "test-relay@example.test",
+      mailbox = "operator@gmail.com";
+    const binding = {
+      workspace,
+      shop: "one.myshopify.com",
+      orderGid: "gid://shopify/Order/123",
+      number: "#123",
+      account: mailbox,
+      sender,
+      subject: "[Test] #123",
+      rfcMessageId: "<one@test.example>",
+      originalOutlookId: "outlook-original",
+    };
+    vi.stubEnv("GMAIL_TEST_BINDING", JSON.stringify(binding));
+    const t = convexTest(schema, modules),
+      account = t.withIdentity({ subject: "operator" });
+    await t.mutation(internal.members.grant, { subject: "operator", workspace, name: "Operator" });
+    const orderId = await t.mutation(internal.pipeline.upsertOrder, {
+      order: {
+        workspace,
+        shop: binding.shop,
+        externalId: binding.orderGid,
+        number: binding.number,
+        customerEmail: "",
+        note: "",
+        updatedAt: 1,
+        status: "waiting",
+      },
+      items: [{ lineItemId: "1", quantity: 1, title: "Portrait", rawOptions: "{}", spec }],
+    });
+    const incoming = {
+      workspace,
+      orderId,
+      account: mailbox,
+      provider: "gmail" as const,
+      originalOutlookId: binding.originalOutlookId,
+      externalId: binding.rfcMessageId,
+      internetMessageId: binding.rfcMessageId,
+      conversationId: binding.rfcMessageId,
+      subject: binding.subject,
+      to: [mailbox],
+      from: sender,
+      replyTo: [],
+      original: "Remove background",
+      text: "",
+      receivedAt: 1,
+      relevant: true,
+    };
+    await expect(
+      t.mutation(internal.pipeline.upsertMessage, {
+        ...incoming,
+        replyTo: ["customer@example.test"],
+      }),
+    ).rejects.toThrow();
+    const messageId = await t.mutation(internal.pipeline.upsertMessage, incoming);
+    const sid = await t.run(async (ctx) =>
+      ctx.storage.store(new Blob([new Uint8Array([1])], { type: "image/jpeg" })),
+    );
+    await t.mutation(internal.pipeline.attachAsset, {
+      workspace,
+      orderId,
+      storageId: sid,
+      previewId: sid,
+      hash: "same",
+      name: "test.jpg",
+      contentType: "image/jpeg",
+      size: 10000,
+      width: 600,
+      height: 500,
+      sources: [{ messageId, attachmentId: "one" }],
+    });
+    const first = await t.mutation(internal.pipeline.finalize, { orderId });
+    expect(await t.mutation(internal.pipeline.finalize, { orderId })).toEqual(first);
+    const {
+      artworks: [art],
+    } = (await account.query(api.pipeline.list, {}))[0]!;
+    const data = await account.query(api.pipeline.detail, { artworkId: art!._id });
+    expect(data.candidates).toHaveLength(3);
+    const chosen = data.candidates[0]!;
+    await t.run(async (ctx) =>
+      ctx.db.patch(chosen._id, {
+        status: "completed",
+        previewId: sid,
+        storageId: sid,
+        contentHash: "result",
+      }),
+    );
+    const args = {
+      artworkId: art!._id,
+      candidateId: chosen._id,
+      sourceMessageId: messageId,
+      body: "Final text 👍🏻",
+      intentKey: "single",
+    };
+    await expect(account.mutation(api.mail.request, args)).rejects.toThrow();
+    await t.mutation(internal.connections.save, {
+      workspace,
+      provider: "gmail",
+      account: mailbox,
+      enabled: true,
+      sealed: "private",
+      watermark: 1,
+    });
+    const intent = await account.mutation(api.mail.request, args);
+    expect(await account.mutation(api.mail.request, { ...args, intentKey: "another-client" })).toBe(
+      intent,
+    );
+    const result = await t.query(internal.mail.context, { attemptId: intent });
+    expect(result.connection.provider).toBe("gmail");
+    expect(result.attempt.recipients).toEqual([sender]);
+    expect(result.attempt.body).toBe(args.body);
+    expect(result.attempt.candidateId).toBe(chosen._id);
+  });
+});

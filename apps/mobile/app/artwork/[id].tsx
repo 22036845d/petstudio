@@ -100,7 +100,10 @@ function Editor({
         <Text style={s.meta}>
           订单：{data.order.number} · 画作 {data.artwork.unitIndex + 1}
         </Text>
-        <Text style={s.body}>收件人：{target?.recipients.join(", ") ?? "未关联顾客来信"}</Text>
+        <Text style={s.body}>
+          {target?.gmailTest ? "Gmail 测试收件人" : "收件人"}：
+          {target?.recipients.join(", ") ?? "未关联顾客来信"}
+        </Text>
         <Text style={s.meta}>原主题：{target?.subject ?? "—"}</Text>
         <Text style={s.body}>所选图片：{chosen ? `候选 ${chosen.label}` : "请先选图"}</Text>
         {chosen && <PrivateImage candidateId={chosen._id} />}

@@ -87,7 +87,7 @@ export function Orders() {
           <Image size={38} />
           <h2>等待第一份照片</h2>
           <p>
-            连接 Shopify 与 Outlook 后，点击同步订单。
+            连接商店与工作区邮箱后，点击同步订单。
             <br />
             系统会自动整理资料并开始三图生成。
           </p>
@@ -301,7 +301,10 @@ function WorkbenchLoaded({
                 {data.order.number} · 画作 {data.artwork.unitIndex + 1}
               </dd>
               <dt>实际收件人</dt>
-              <dd>{target?.recipients.join(", ") ?? "无可回复顾客来信"}</dd>
+              <dd>
+                {target?.gmailTest && "Gmail 测试回复 · "}
+                {target?.recipients.join(", ") ?? "无可回复顾客来信"}
+              </dd>
               <dt>原邮件主题</dt>
               <dd>{target?.subject ?? "—"}</dd>
               <dt>所选构图</dt>
@@ -524,12 +527,18 @@ function SettingsLoaded({
       <p>应用登录与外部账号授权分别管理。</p>
       <section>
         <h2>服务连接</h2>
-        {["shopify", "microsoft"].map((provider) => {
+        {["shopify", connections.gmailTestWorkspace ? "gmail" : "microsoft"].map((provider) => {
           const c = connections.connections.find((x) => x.provider === provider);
           return (
             <div className="connection-row" key={provider}>
               <div>
-                <strong>{provider === "shopify" ? "Shopify 订单" : "Outlook 邮箱"}</strong>
+                <strong>
+                  {provider === "shopify"
+                    ? "Shopify 订单"
+                    : provider === "gmail"
+                      ? "Gmail 测试邮箱"
+                      : "Outlook 邮箱"}
+                </strong>
                 <small>{c?.account ?? "尚未授权"}</small>
                 {c?.lastError && <small className="error">{c.lastError}</small>}
               </div>
@@ -545,18 +554,22 @@ function SettingsLoaded({
             {connections.modelConfigured ? "已配置，待实际调用验证" : "未配置模型密钥"}
           </span>
         </div>
-        <button
-          disabled={!connections.microsoftConfigured || task.busy}
-          onClick={() =>
-            void task.run(async () => {
-              window.location.assign(await connect({}));
-            })
-          }
-        >
-          授权 Outlook 邮箱
-        </button>
+        {!connections.gmailTestWorkspace && (
+          <button
+            disabled={!connections.microsoftConfigured || task.busy}
+            onClick={() =>
+              void task.run(async () => {
+                window.location.assign(await connect({}));
+              })
+            }
+          >
+            授权 Outlook 邮箱
+          </button>
+        )}
         <p className="muted">
-          Shopify 仅申请读取订单权限。Microsoft 支持个人账号授权。连接密钥保存在服务端。
+          {connections.gmailTestWorkspace
+            ? "仅同步指定的测试订单，回复发往测试来信的工作室邮箱。"
+            : "Shopify 只读取订单。Outlook 支持个人账号授权。"}
         </p>
         <label className="checkbox">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{" "}

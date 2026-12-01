@@ -16,3 +16,5 @@ Use a dedicated test workspace, one authorized pet reference sample and a genuin
 `pnpm test:integration` checks real Better Auth sessions, authenticated bytes and live Convex subscriptions. `pnpm test:e2e` drives Web and Expo Web with prominently labelled synthetic illustrations, checks selection/draft persistence, and verifies safe failure with a deliberately unusable mailbox credential. It never sends external email and does not validate the image supplier, Microsoft production authorization or a physical phone.
 
 Screenshots and test reports are written to ignored `test-results/`. They are development evidence, not proof of the pending real-service demonstration.
+
+The authorized two-dog comparison at [Reference / A / B / C](demo-media/composition-example.jpg) came from a real automatic batch. The private Gmail rehearsal uses the source binding in [Gmail test setup](GMAIL-TEST.md). Show the test recipient from the send panel.

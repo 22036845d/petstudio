@@ -14,16 +14,21 @@ export async function ordersPage(
   since: number,
   after?: string,
   first = 50,
+  onlyOrderGid?: string,
 ) {
   if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) throw Error("Shopify 域名无效");
   if (!Number.isInteger(first) || first < 1 || first > 50) throw Error("每页订单数须为 1–50");
+  if (onlyOrderGid && !/^gid:\/\/shopify\/Order\/\d+$/.test(onlyOrderGid))
+    throw Error("Shopify 订单 ID 无效");
   const response = await fetch(`https://${shop}/admin/api/2026-10/graphql.json`, {
     method: "POST",
     headers: { "X-Shopify-Access-Token": token, "Content-Type": "application/json" },
     body: JSON.stringify({
       query: ORDERS_QUERY,
       variables: {
-        query: `updated_at:>='${new Date(since).toISOString()}'`,
+        query: onlyOrderGid
+          ? `id:${onlyOrderGid.slice("gid://shopify/Order/".length)}`
+          : `updated_at:>='${new Date(since).toISOString()}'`,
         after: after || null,
         first,
       },

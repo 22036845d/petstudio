@@ -2,7 +2,9 @@
 
 A composition and email reply workspace for Uncle Pet Museum. Shopify supplies purchased portrait specifications; customers reply with photos through the existing Outlook email flow. PetStudio groups the material, automatically schedules three reference-based compositions, and lets the operator select an image, edit an English reply, and click Send once.
 
-**Current verification:** the application runs against a real local Convex backend with Better Auth. Unit/Convex tests and the Web build have been executed. An independently installed Shopify app with only `read_orders` now supplies runtime credentials: the backend successfully read a real order, including customer-email availability, purchased variant and custom attributes. An Outlook inline photo was inspected through an authorized chat connector. Microsoft runtime consent, a live three-image model run, a named test-mailbox send, GitHub publication and cloud deployment are still required. Synthetic fixtures are explicitly labelled and are not evidence of AI generation. See [verification](docs/VERIFICATION.md) for the latest exact results.
+**Current verification.** The local Convex backend read a real Shopify order through a dedicated read-only app. A private test copy of the associated Outlook request reached Gmail with its reference photo. Importing that Gmail message and the purchased specification automatically produced three distinct OpenAI image edits. The preview below shows the operator-authorized sample. Direct Gmail authentication and sent-folder reconciliation require the test mailbox's app password. See [verification](docs/VERIFICATION.md) and the [Gmail test setup](docs/GMAIL-TEST.md).
+
+![Reference photo and three independently generated composition candidates](docs/demo-media/composition-example.jpg)
 
 ## Product flow
 
