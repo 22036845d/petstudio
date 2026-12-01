@@ -11,6 +11,8 @@
 | Email reply             | The existing operator-triggered studio reply was read back from Gmail Sent over read-only IMAP. Its In-Reply-To, actual recipient and complete text matched the stored intent. Its single JPEG was byte-identical to the selected preview. Recipient delivery and read status remain unmeasured.                                                                                                                                                                                                                                                                                                            |
 | Mobile                  | Web and Expo Web signed in and synchronized their selected candidate against the hosted backend. SDK 58 iOS and Android bundles were served on the LAN. An Android emulator and Chrome signed in with separate Better Auth accounts against the same isolated backend. A selection from each appeared in the other client, and the web editor preserved its multiline draft. A second emulator opened the hosted HTTPS bundle in Expo Go and rendered its sign-in form. [Native CI evidence](https://github.com/22036845d/petstudio/actions/runs/46644895315). A physical handset still needs confirmation. |
 
+The [native reply check](https://github.com/22036845d/petstudio/actions/runs/46645722866) opens the comparison, edits the response on Android and submits it to the isolated mailbox. It checks the source message, selected JPEG and stored text from a second authenticated client.
+
 ## Earlier milestone checks
 
 The following results are dated measurements from earlier builds.
