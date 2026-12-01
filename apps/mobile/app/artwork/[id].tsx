@@ -88,6 +88,7 @@ function Editor({
                 </Text>
               )}
               <Button
+                testID={`candidate-${c.label}-${chosen?._id === c._id ? "selected" : "choose"}`}
                 disabled={task.busy}
                 primary={chosen?._id === c._id}
                 onPress={() => void task.run(() => select({ candidateId: c._id }))}

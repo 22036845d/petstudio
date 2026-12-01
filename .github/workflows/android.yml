@@ -1,0 +1,53 @@
+name: Android and Web
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "scripts/android-*"
+      - ".github/workflows/android.yml"
+      - "pnpm-lock.yaml"
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: "1"
+      CONVEX_AGENT_MODE: anonymous
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Install locked tools
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.25.0 --activate
+          pnpm install --frozen-lockfile
+      - name: Start isolated Convex, Web and Metro
+        run: |
+          pnpm init:local
+          pnpm dev:backend > "$RUNNER_TEMP/convex.log" 2>&1 &
+          node --input-type=module -e 'import {site} from "./scripts/runtime.mjs"; const {setTimeout:sleep}=await import("node:timers/promises"); for(let i=0;i<60;i++){try{if((await fetch(site+"/api/auth/ok")).ok)process.exit(0)}catch{}await sleep(1000)}process.exit(1)'
+          pnpm setup:local
+          node --input-type=module -e 'import {cli} from "./scripts/runtime.mjs"; cli(["env","set","ADDITIONAL_TRUSTED_ORIGINS"],"exp://127.0.0.1:8084,exp://localhost:8084,http://localhost:8083\n")'
+          pnpm --filter @petstudio/web dev --port 5174 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
+          pnpm --filter @petstudio/mobile exec expo start --go --localhost --port 8084 --max-workers 2 > "$RUNNER_TEMP/metro.log" 2>&1 &
+          curl -fL --retry 3 -o "$RUNNER_TEMP/expo-go.apk" 'https://github.com/expo/expo-go-releases/releases/download/Expo-Go-58.0.6/Expo-Go-58.0.6.apk'
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Sign in and synchronize a selection in Expo Go and Chrome
+        uses: reactivecircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: node scripts/android-realtime.mjs

@@ -26,6 +26,7 @@ function Login() {
         <TextInput
           style={s.input}
           accessibilityLabel="工作邮箱"
+          testID="login-email"
           autoCapitalize="none"
           keyboardType="email-address"
           value={email}
@@ -35,12 +36,14 @@ function Login() {
         <TextInput
           style={s.input}
           accessibilityLabel="密码"
+          testID="login-password"
           secureTextEntry
           value={password}
           onChangeText={setPassword}
         />
         {!!task.error && <Text style={s.error}>{task.error}</Text>}
         <Button
+          testID="login-submit"
           primary
           disabled={task.busy || !email || !password}
           onPress={() =>

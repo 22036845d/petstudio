@@ -28,14 +28,17 @@ export function Button({
   onPress,
   disabled = false,
   primary = false,
+  testID,
 }: {
   children: React.ReactNode;
   onPress: () => void;
   disabled?: boolean;
   primary?: boolean;
+  testID?: string;
 }) {
   return (
     <Pressable
+      testID={testID}
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
