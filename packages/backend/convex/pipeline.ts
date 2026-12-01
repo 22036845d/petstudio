@@ -1,5 +1,14 @@
 import { v } from "convex/values";
-import { hash, isContentChange, stripQuoted, materialRequirements } from "@petstudio/domain";
+import {
+  hash,
+  isContentChange,
+  stripQuoted,
+  materialRequirements,
+  paidThemes,
+  THEME_NAMES,
+  STUDIO_RULE_VERSION,
+  DEFAULT_STUDIO_IMAGE_MODEL,
+} from "@petstudio/domain";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -65,6 +74,7 @@ export async function createBatch(
     manualKey &&
     latest?.hash === contentHash &&
     latest.promptVersion === settings.promptVersion &&
+    latest.studioRuleVersion === STUDIO_RULE_VERSION &&
     artwork.latestBatch
   ) {
     const batch = await ctx.db.get(artwork.latestBatch);
@@ -90,7 +100,51 @@ export async function createBatch(
     if (previous?.hash !== contentHash) fail("INTENT_CONFLICT", "同一生成请求不能更改输入资料");
     return existing._id;
   }
+  const designLibrary = [];
+  for (const theme of paidThemes(artwork.spec)) {
+    const available = await ctx.db
+      .query("designs")
+      .withIndex("by_workspace_theme_active", (q) =>
+        q.eq("workspace", artwork.workspace).eq("theme", theme).eq("active", true),
+      )
+      .collect();
+    if (!available.length) {
+      const reason =
+        "已购买" +
+        THEME_NAMES[theme] +
+        "，工作区还没有启用的对应设计图。请在设置中上传后同步订单。";
+      if (manualKey) fail("MISSING_DESIGN", reason);
+      await ctx.db.patch(artwork._id, { status: "error", error: reason });
+      return null;
+    }
+    designLibrary.push(
+      ...available.map((d) => ({
+        designId: d._id,
+        theme: d.theme,
+        name: d.name,
+        hash: d.hash,
+        storageId: d.storageId,
+      })),
+    );
+  }
+  const imageModel = process.env.STUDIO_IMAGE_MODEL ?? DEFAULT_STUDIO_IMAGE_MODEL;
+  const analysisModel = process.env.ANALYSIS_MODEL ?? "gpt-4.1-mini";
+  const generationInputHash = hash({
+    material: contentHash,
+    policy: STUDIO_RULE_VERSION,
+    imageModel,
+    analysisModel,
+    arrange: settings.arrangePrompt,
+    compose: settings.composePrompt,
+    designs: designLibrary
+      .map((d) => [d.theme, d.hash, d.name])
+      .sort((a, b) => a.join("/").localeCompare(b.join("/"))),
+  });
   const snapshotId = await ctx.db.insert("snapshots", {
+    studioRuleVersion: STUDIO_RULE_VERSION,
+    imageModel,
+    generationInputHash,
+    designLibrary,
     workspace: artwork.workspace,
     artworkId: artwork._id,
     hash: contentHash,
@@ -101,7 +155,7 @@ export async function createBatch(
     arrangePrompt: settings.arrangePrompt,
     composePrompt: settings.composePrompt,
     promptVersion: settings.promptVersion,
-    model: process.env.ANALYSIS_MODEL ?? "gpt-4.1-mini",
+    model: analysisModel,
   });
   const batchId = await ctx.db.insert("batches", {
     workspace: artwork.workspace,
@@ -343,6 +397,16 @@ export const detail = query({
         .order("desc")
         .take(30),
     };
+  },
+});
+export const batchSnapshot = query({
+  args: { batchId: v.id("batches") },
+  returns: v.union(snapshotDoc, v.null()),
+  handler: async (ctx, { batchId }) => {
+    const batch = await ctx.db.get(batchId);
+    if (!batch) fail("NOT_FOUND", "找不到批次");
+    await artworkAccess(ctx, batch.artworkId);
+    return ctx.db.get(batch.snapshotId);
   },
 });
 export const select = mutation({

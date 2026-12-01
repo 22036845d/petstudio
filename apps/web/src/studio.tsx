@@ -3,7 +3,14 @@ import { Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@petstudio/backend/api";
 import type { Id, Doc } from "@petstudio/backend/dataModel";
-import { orderLabels, sendLabels, DEFAULT_REPLY } from "@petstudio/domain";
+import { DesignLibrary } from "./DesignLibrary";
+import {
+  orderLabels,
+  sendLabels,
+  DEFAULT_REPLY,
+  THEME_NAMES,
+  COMPOSE_PROMPT,
+} from "@petstudio/domain";
 import {
   RefreshCw,
   ArrowLeft,
@@ -160,6 +167,11 @@ function WorkbenchLoaded({
     candidates = data.candidates
       .filter((c) => c.batchId === currentBatch)
       .sort((a, b) => a.label.localeCompare(b.label));
+  const historical = useQuery(
+    api.pipeline.batchSnapshot,
+    batchId && batchId !== data.artwork.latestBatch ? { batchId } : "skip",
+  );
+  const snapshot = batchId && batchId !== data.artwork.latestBatch ? historical : data.snapshot;
   const selected = data.candidates.find((c) => c._id === data.artwork.selectedCandidate);
   const existing = selected
     ? data.sends.find(
@@ -393,19 +405,36 @@ function WorkbenchLoaded({
             <p>{data.artwork.rawOptions}</p>
             <h3>要求整理</h3>
             <p>
-              {data.snapshot?.arrangement?.summaryZh ??
+              {snapshot?.arrangement?.summaryZh ??
                 data.artwork.error ??
                 "正在读取照片及要求，无需人工确认即可开始生成。"}
             </p>
+            {snapshot?.studioRuleVersion && <p>本批采用纯白底构图规则。</p>}
+            {snapshot?.arrangement?.designSelections?.map((choice) => {
+              const d = snapshot.designLibrary?.find((row) => row.designId === choice.designId);
+              return (
+                d && (
+                  <figure key={d.designId} className="selected-design">
+                    <PrivateImage designId={d.designId} alt={d.name} />
+                    <figcaption>
+                      <strong>
+                        {THEME_NAMES[d.theme]} · {d.name}
+                      </strong>
+                      <p>{choice.reasonZh}</p>
+                    </figcaption>
+                  </figure>
+                )
+              );
+            })}
             <h3>采用的解释与假设</h3>
             <ul>
-              {data.snapshot?.arrangement?.assumptions.map((s, i) => (
+              {snapshot?.arrangement?.assumptions.map((s, i) => (
                 <li key={i}>{s}</li>
               ))}
             </ul>
-            {Boolean(data.snapshot?.arrangement?.upgrades.length) && (
+            {Boolean(snapshot?.arrangement?.upgrades.length) && (
               <div className="notice">
-                待另行处理的升级要求：{data.snapshot?.arrangement?.upgrades.join("；")}
+                待另行处理的升级要求：{snapshot?.arrangement?.upgrades.join("；")}
                 。本批仍按已购买规格生成。
               </div>
             )}
@@ -440,11 +469,11 @@ function WorkbenchLoaded({
                   <figcaption>
                     {a.name}
                     <small>
-                      {data.snapshot?.arrangement?.subjects
+                      {snapshot?.arrangement?.subjects
                         .filter((s) => s.assetIds.includes(a._id))
                         .map((s) => `${s.description} · ${s.reason}`)
                         .join("；") ||
-                        data.snapshot?.arrangement?.exclusions.find((x) => x.assetId === a._id)
+                        snapshot?.arrangement?.exclusions.find((x) => x.assetId === a._id)
                           ?.reason ||
                         "正在自动识别对应关系"}
                     </small>
@@ -521,7 +550,9 @@ function SettingsLoaded({
 }) {
   const [reply, setReply] = useState(settings.defaultReply),
     [arrange, setArrange] = useState(settings.arrangePrompt),
-    [compose, setCompose] = useState(settings.composePrompt),
+    [compose, setCompose] = useState(
+      settings.composePrompt === COMPOSE_PROMPT ? "" : settings.composePrompt,
+    ),
     [enabled, setEnabled] = useState(settings.syncEnabled),
     [saved, setSaved] = useState(false),
     task = useTask(),
@@ -583,6 +614,7 @@ function SettingsLoaded({
           每 5 分钟增量同步近期订单与收件箱
         </label>
       </section>
+      <DesignLibrary />
       <section>
         <h2>默认英文回复</h2>
         <textarea value={reply} onChange={(e) => setReply(e.target.value)} />
@@ -592,7 +624,12 @@ function SettingsLoaded({
         <h2>需求整理提示词</h2>
         <textarea value={arrange} onChange={(e) => setArrange(e.target.value)} />
         <h2>构图规则</h2>
-        <textarea value={compose} onChange={(e) => setCompose(e.target.value)} />
+        <p>
+          固定规则：纯白底。仅使用已购主题的装饰。20 × 20
+          厘米单宠或单人采用三种半身构图。清晰化保留毛色、肤色、五官与表情。
+        </p>
+        <label htmlFor="compose-rules">工作室补充说明</label>
+        <textarea id="compose-rules" value={compose} onChange={(e) => setCompose(e.target.value)} />
         <small>当前版本 v{settings.promptVersion} · 修改只作用于之后创建的批次，旧快照保留。</small>
       </section>
       {task.error && (
@@ -608,7 +645,7 @@ function SettingsLoaded({
             await save({
               defaultReply: reply,
               arrangePrompt: arrange,
-              composePrompt: compose,
+              composePrompt: compose.trim() ? compose : COMPOSE_PROMPT,
               syncEnabled: enabled,
             });
             setSaved(true);

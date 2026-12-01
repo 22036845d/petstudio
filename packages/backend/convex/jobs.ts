@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { verifyDesignChoices } from "@petstudio/domain";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { arrangement, candidateDoc } from "./schema";
@@ -25,6 +26,17 @@ export const arranged = internalMutation({
     if (!batch || batch.state !== "arranging") return null;
     const snapshot = await ctx.db.get(batch.snapshotId);
     if (!snapshot || snapshot.arrangement) return null;
+    if (snapshot.studioRuleVersion) {
+      try {
+        verifyDesignChoices(
+          snapshot.spec,
+          result.designSelections ?? [],
+          snapshot.designLibrary ?? [],
+        );
+      } catch {
+        fail("INVALID_DESIGN", "所选装饰与已购主题或本批设计快照不匹配");
+      }
+    }
     await ctx.db.patch(snapshot._id, { arrangement: result });
     await ctx.db.patch(batchId, { state: "generating" });
     const art = await ctx.db.get(batch.artworkId);
@@ -95,6 +107,7 @@ export const complete = internalMutation({
   args: {
     candidateId: v.id("candidates"),
     runId: v.string(),
+    providerOriginalId: v.optional(v.id("_storage")),
     storageId: v.id("_storage"),
     previewId: v.id("_storage"),
     contentHash: v.string(),

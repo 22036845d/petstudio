@@ -33,7 +33,9 @@ export async function storeOrder(
         variant: item.variantTitle,
         attributes: testCopy
           ? item.customAttributes.filter((a) =>
-              /^(?:pets?|people|glass garden|garden|christmas|size)$/i.test(a.key.trim()),
+              /^(?:pets?|people|glass garden|garden|christmas|halloween|birthday|theme|decoration|size)$/i.test(
+                a.key.trim(),
+              ),
             )
           : item.customAttributes,
         options: item.variant?.selectedOptions,

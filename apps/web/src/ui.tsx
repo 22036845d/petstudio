@@ -32,34 +32,38 @@ export function useTask() {
 export function PrivateImage({
   assetId,
   candidateId,
+  designId,
   alt = "构图",
   onClick,
 }: {
   assetId?: Id<"assets">;
   candidateId?: Id<"candidates">;
+  designId?: Id<"designs">;
   alt?: string;
   onClick?: () => void;
 }) {
-  const read = useAction(api.files.read),
-    [src, setSrc] = useState(""),
-    [error, setError] = useState("");
+  const read = useAction(api.files.read);
+  const id = assetId ?? candidateId ?? designId;
+  const [loaded, setLoaded] = useState<{ id: typeof id; src?: string; error?: string }>();
+  const src = loaded?.id === id ? loaded?.src : undefined,
+    error = loaded?.id === id ? loaded?.error : undefined;
   useEffect(() => {
     let active = true,
       url = "";
-    void read({ assetId, candidateId })
+    void read({ assetId, candidateId, designId })
       .then((data) => {
         url = URL.createObjectURL(new Blob([data.bytes], { type: data.contentType }));
-        if (active) setSrc(url);
+        if (active) setLoaded({ id, src: url });
         else URL.revokeObjectURL(url);
       })
       .catch((e) => {
-        if (active) setError(errorText(e));
+        if (active) setLoaded({ id, error: errorText(e) });
       });
     return () => {
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [assetId, candidateId, read]);
+  }, [assetId, candidateId, designId, id, read]);
   return error ? (
     <div className="image-placeholder error">{error}</div>
   ) : src ? (

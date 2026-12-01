@@ -626,3 +626,213 @@ describe("Gmail test workspace", () => {
     expect(result.attempt.candidateId).toBe(chosen._id);
   });
 });
+
+describe("private studio designs and immutable composition inputs", () => {
+  it("automatically queues three only when the paid theme has a usable design in this workspace", async () => {
+    const f = await setup(),
+      paid = { ...spec, decorations: ["Halloween: Yes"] };
+    await f.t.run(async (ctx) => ctx.db.patch(f.art._id, { spec: paid }));
+    const common = {
+      storageId: f.storageId,
+      originalStorageId: f.storageId,
+      active: true,
+      name: "边框",
+      hash: "same",
+    };
+    await f.t.mutation(internal.designs.register, {
+      ...common,
+      workspace: "other",
+      theme: "halloween",
+    });
+    await f.t.mutation(internal.designs.register, {
+      ...common,
+      workspace: "studio",
+      theme: "christmas",
+    });
+    expect(await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId })).toEqual([]);
+    const missing = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(missing.artwork.error).toContain("万圣节");
+    expect(missing.candidates).toHaveLength(0);
+    const own = await f.t.mutation(internal.designs.register, {
+      ...common,
+      workspace: "studio",
+      theme: "halloween",
+    });
+    const [batchId] = await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId });
+    const prior = await f.owner.query(api.pipeline.batchSnapshot, { batchId: batchId! });
+    expect(prior?.studioRuleVersion).toBe("white-portrait-v2");
+    expect(prior?.generationInputHash).toBeTruthy();
+    expect(prior?.designLibrary?.map((d) => d.designId)).toEqual([own.id]);
+    expect(
+      (await f.owner.query(api.pipeline.detail, { artworkId: f.art._id })).candidates,
+    ).toHaveLength(3);
+    await f.owner.mutation(api.designs.setActive, { id: own.id, active: false });
+    expect(await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId })).toEqual([
+      batchId,
+    ]);
+    expect(
+      (await f.owner.query(api.pipeline.batchSnapshot, { batchId: batchId! }))?.designLibrary,
+    ).toEqual(prior?.designLibrary);
+    const result = {
+      summaryZh: "test",
+      requirements: [],
+      assumptions: [],
+      upgrades: [],
+      subjects: [],
+      referenceAssetIds: [f.asset.id],
+      exclusions: [],
+      prohibitions: [],
+      placement: [],
+      designSelections: [
+        { theme: "christmas" as const, designId: own.id, reasonZh: "错误的同色主题" },
+      ],
+    };
+    await expect(
+      f.t.mutation(internal.jobs.arranged, { batchId: batchId!, result }),
+    ).rejects.toThrow("不匹配");
+  });
+  it("deduplicates studio uploads and denies other workspaces read and management access", async () => {
+    const f = await setup(),
+      sharp = (await import("sharp")).default;
+    const bytes = new Uint8Array(
+      await sharp({ create: { width: 90, height: 90, channels: 3, background: "pink" } })
+        .png()
+        .toBuffer(),
+    ).buffer;
+    const upload = { name: "粉花", theme: "garden" as const, bytes };
+    await expect(f.t.action(api.designUpload.add, upload)).rejects.toThrow();
+    const first = await f.owner.action(api.designUpload.add, upload);
+    expect(await f.owner.action(api.designUpload.add, upload)).toEqual({
+      ...first,
+      created: false,
+    });
+    expect((await f.owner.action(api.files.read, { designId: first.id })).contentType).toBe(
+      "image/webp",
+    );
+    const raw = await f.owner.action(api.files.read, { designId: first.id, original: true });
+    expect(new Uint8Array(raw.bytes)).toEqual(new Uint8Array(bytes));
+    await f.t.mutation(internal.members.grant, {
+      subject: "other-user",
+      workspace: "other",
+      name: "Other",
+    });
+    const other = f.t.withIdentity({ subject: "other-user" });
+    expect(await other.query(api.designs.list, {})).toEqual([]);
+    await expect(other.action(api.files.read, { designId: first.id })).rejects.toThrow();
+    await expect(
+      other.mutation(api.designs.setActive, { id: first.id, active: false }),
+    ).rejects.toThrow();
+    const [id] = await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId });
+    expect(
+      (await f.owner.query(api.pipeline.batchSnapshot, { batchId: id! }))?.designLibrary,
+    ).toEqual([]);
+    await expect(other.query(api.pipeline.batchSnapshot, { batchId: id! })).rejects.toThrow();
+  });
+});
+
+it("runs an automatic decorated batch through vision and all three image workers using the same actual design attachment", async () => {
+  const f = await setup(),
+    sharp = (await import("sharp")).default;
+  const subject = new Uint8Array(
+    await sharp({ create: { width: 80, height: 96, channels: 3, background: "#d1ba96" } })
+      .png()
+      .toBuffer(),
+  );
+  const template = new Uint8Array(
+    await sharp({ create: { width: 86, height: 80, channels: 3, background: "#a68898" } })
+      .png()
+      .toBuffer(),
+  );
+  const drawing = {
+    ...spec,
+    width: 20,
+    height: 20,
+    unit: "cm" as const,
+    decorations: ["Glass Garden: Yes"],
+  };
+  await f.t.run(async (ctx) => {
+    const s = await ctx.storage.store(new Blob([subject], { type: "image/png" }));
+    await ctx.db.patch(f.asset.id, { storageId: s });
+    await ctx.db.patch(f.art._id, { spec: drawing });
+  });
+  const { id } = await f.owner.action(api.designUpload.add, {
+    theme: "garden",
+    name: "Pink garden",
+    bytes: template.buffer,
+  });
+  vi.stubEnv("OPENAI_API_KEY", "mock");
+  const forms: FormData[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (String(url).endsWith("/chat/completions"))
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                summaryZh: "半身",
+                requirements: [],
+                assumptions: [],
+                upgrades: [],
+                subjects: [
+                  {
+                    id: "pet",
+                    kind: "pet",
+                    description: "cream dog",
+                    assetIds: [f.asset.id],
+                    primaryAssetId: f.asset.id,
+                    reason: "visible",
+                  },
+                ],
+                referenceAssetIds: [f.asset.id],
+                exclusions: [],
+                prohibitions: [],
+                placement: [],
+                designSelections: [
+                  { theme: "garden", designId: id, reasonZh: "粉花与暖色毛发搭配" },
+                ],
+                softReferenceIds: [],
+                frontReferenceId: f.asset.id,
+              }),
+            },
+          },
+        ],
+      });
+    if (!String(url).endsWith("/images/edits")) throw Error("unexpected provider");
+    forms.push(init.body as FormData);
+    const raw = Buffer.alloc(32 * 32 * 4, 0);
+    for (let i = 256; i < 510; i++) {
+      raw[i * 4] = 100 + forms.length;
+      raw[i * 4 + 3] = 255;
+    }
+    const img = await sharp(raw, { raw: { width: 32, height: 32, channels: 4 } })
+      .png()
+      .toBuffer();
+    return Response.json(
+      { data: [{ b64_json: img.toString("base64") }] },
+      { headers: { "x-request-id": "mock-" + forms.length } },
+    );
+  });
+  const [batchId] = await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId });
+  await f.t.action(internal.workers.arrange, { batchId: batchId! });
+  await f.owner.mutation(api.designs.setActive, { id, active: false });
+  for (let wave = 0; wave < 2; wave++) {
+    await f.t.mutation(internal.jobs.dispatch, {});
+    const d = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    for (const c of d.candidates.filter((c) => c.status === "generating"))
+      await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
+  }
+  const done = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+  expect(done.candidates.map((c) => c.status)).toEqual(["completed", "completed", "completed"]);
+  expect(done.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(id);
+  expect(done.sends).toHaveLength(0);
+  expect(forms).toHaveLength(3);
+  for (const form of forms) {
+    expect(form.get("background")).toBe("transparent");
+    expect(form.getAll("image[]")).toHaveLength(2);
+    expect((form.getAll("image[]")[1] as File).name).toBe(id + ".png");
+  }
+  expect(new Set(done.candidates.map((c) => c.prompt)).size).toBe(3);
+  expect(
+    done.candidates.every((c) => c.providerOriginalId && c.prompt?.includes("paid garden DESIGN")),
+  ).toBe(true);
+});

@@ -1,26 +1,36 @@
 import { v } from "convex/values";
-import { DEFAULT_REPLY, ARRANGE_PROMPT, COMPOSE_PROMPT } from "@petstudio/domain";
+import {
+  DEFAULT_REPLY,
+  ARRANGE_PROMPT,
+  COMPOSE_PROMPT,
+  LEGACY_COMPOSE_PROMPT,
+} from "@petstudio/domain";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
 import { member, bounded, fail } from "./access";
 import { settingsFields } from "./schema";
 export async function getSettings(ctx: QueryCtx | MutationCtx, workspace: string) {
-  return (
-    (await ctx.db
-      .query("settings")
-      .withIndex("by_workspace", (q) => q.eq("workspace", workspace))
-      .unique()) ?? {
-      workspace,
-      defaultReply: DEFAULT_REPLY,
-      arrangePrompt: ARRANGE_PROMPT,
-      composePrompt: COMPOSE_PROMPT,
-      promptVersion: 1,
-      maxConcurrency: 2,
-      maxAttempts: 2,
-      syncEnabled: false,
-      mode: "live" as const,
-    }
-  );
+  const saved = await ctx.db
+    .query("settings")
+    .withIndex("by_workspace", (q) => q.eq("workspace", workspace))
+    .unique();
+  if (saved)
+    return {
+      ...saved,
+      composePrompt:
+        saved.composePrompt === LEGACY_COMPOSE_PROMPT ? COMPOSE_PROMPT : saved.composePrompt,
+    };
+  return {
+    workspace,
+    defaultReply: DEFAULT_REPLY,
+    arrangePrompt: ARRANGE_PROMPT,
+    composePrompt: COMPOSE_PROMPT,
+    promptVersion: 1,
+    maxConcurrency: 2,
+    maxAttempts: 2,
+    syncEnabled: false,
+    mode: "live" as const,
+  };
 }
 export const get = query({
   args: {},

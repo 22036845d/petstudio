@@ -9,7 +9,37 @@ export const spec = v.object({
   decorations: v.array(v.string()),
   prohibitions: v.array(v.string()),
 });
+export const designTheme = v.union(
+  v.literal("garden"),
+  v.literal("christmas"),
+  v.literal("halloween"),
+  v.literal("birthday"),
+);
+export const designFields = {
+  workspace: v.string(),
+  theme: designTheme,
+  name: v.string(),
+  hash: v.string(),
+  active: v.boolean(),
+  storageId: v.id("_storage"),
+  originalStorageId: v.id("_storage"),
+};
+export const designEntry = v.object({
+  designId: v.id("designs"),
+  theme: designTheme,
+  name: v.string(),
+  hash: v.string(),
+  storageId: v.id("_storage"),
+});
+export const designSelection = v.object({
+  theme: designTheme,
+  designId: v.string(),
+  reasonZh: v.string(),
+});
 export const arrangement = v.object({
+  designSelections: v.optional(v.array(designSelection)),
+  softReferenceIds: v.optional(v.array(v.string())),
+  frontReferenceId: v.optional(v.union(v.string(), v.null())),
   summaryZh: v.string(),
   requirements: v.array(v.object({ text: v.string(), sourceMessageId: v.string() })),
   assumptions: v.array(v.string()),
@@ -113,6 +143,10 @@ export const assetFields = {
   sources: v.array(v.object({ messageId: v.id("messages"), attachmentId: v.string() })),
 };
 export const snapshotFields = {
+  imageModel: v.optional(v.string()),
+  generationInputHash: v.optional(v.string()),
+  studioRuleVersion: v.optional(v.literal("white-portrait-v2")),
+  designLibrary: v.optional(v.array(designEntry)),
   workspace: v.string(),
   artworkId: v.id("artworks"),
   hash: v.string(),
@@ -141,6 +175,7 @@ export const batchFields = {
   createdAt: v.number(),
 };
 export const candidateFields = {
+  providerOriginalId: v.optional(v.id("_storage")),
   workspace: v.string(),
   artworkId: v.id("artworks"),
   batchId: v.id("batches"),
@@ -257,6 +292,9 @@ export const settingsDoc = v.object({
   ...settingsFields,
 });
 export default defineSchema({
+  designs: defineTable(designFields)
+    .index("by_workspace_theme_active", ["workspace", "theme", "active"])
+    .index("by_content", ["workspace", "theme", "hash"]),
   members: defineTable({ subject: v.string(), workspace: v.string(), name: v.string() }).index(
     "by_subject",
     ["subject"],

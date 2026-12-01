@@ -1,3 +1,4 @@
+import { THEME_NAMES } from "@petstudio/domain";
 import { useRef, useState } from "react";
 import { ScrollView, Text, TextInput, View, Modal, Pressable } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -161,6 +162,17 @@ function Editor({
         <Text style={s.body}>
           {data.snapshot?.arrangement?.summaryZh ?? data.artwork.error ?? "正在自动整理…"}
         </Text>
+        {data.snapshot?.studioRuleVersion && <Text style={s.meta}>本批采用纯白底构图规则。</Text>}
+        {data.snapshot?.arrangement?.designSelections?.map((choice) => {
+          const d = data.snapshot?.designLibrary?.find((x) => x.designId === choice.designId);
+          return (
+            d && (
+              <Text key={d.designId} style={s.body}>
+                {THEME_NAMES[d.theme]} · {d.name} · {choice.reasonZh}
+              </Text>
+            )
+          );
+        })}
         {data.snapshot?.arrangement?.assumptions.map((a, i) => (
           <Text key={i} style={s.meta}>
             • {a}

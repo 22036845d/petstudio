@@ -3,10 +3,16 @@ import { v } from "convex/values";
 import { loadSourceImage } from "./providers/sourceImage";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { compositionPrompt, hashBytes, drawingText } from "@petstudio/domain";
-import { analyze, editImage, outputImages, type Reference } from "./providers/model";
+import { compositionPrompt, hashBytes, drawingText, STUDIO_RULE_VERSION } from "@petstudio/domain";
+import {
+  analyze,
+  editImage,
+  outputImages,
+  type Reference,
+  type DesignReference,
+} from "./providers/model";
 import type { ActionCtx } from "./_generated/server";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 async function references(ctx: ActionCtx, assets: Doc<"assets">[]): Promise<Reference[]> {
   return await Promise.all(
     assets.map(async (a) => {
@@ -20,6 +26,22 @@ async function references(ctx: ActionCtx, assets: Doc<"assets">[]): Promise<Refe
     }),
   );
 }
+type DesignEntry = NonNullable<Doc<"snapshots">["designLibrary"]>[number];
+async function designRefs(ctx: ActionCtx, entries: DesignEntry[]): Promise<DesignReference[]> {
+  return Promise.all(
+    entries.map(async (d) => {
+      const blob = await ctx.storage.get(d.storageId);
+      if (!blob) throw Error("批次使用的装饰设计原件缺失");
+      return {
+        id: d.designId,
+        name: d.name,
+        theme: d.theme,
+        contentType: blob.type,
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+      };
+    }),
+  );
+}
 export const arrange = internalAction({
   args: { batchId: v.id("batches") },
   returns: v.null(),
@@ -28,6 +50,8 @@ export const arrange = internalAction({
       const data = await ctx.runQuery(internal.pipeline.sourceData, { batchId });
       if (data.batch.state !== "arranging" || data.snapshot.arrangement) return null;
       const result = await analyze({
+        studio: data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION,
+        designs: await designRefs(ctx, data.snapshot.designLibrary ?? []),
         spec: data.snapshot.spec,
         references: await references(ctx, data.assets),
         messages: data.messages.map((m) => ({ id: m._id, text: drawingText(m.text) })),
@@ -67,34 +91,67 @@ export const generate = internalAction({
       if (!arranged) throw Error("需求快照尚未完成");
       const refs = await references(
         ctx,
-        data.assets.filter((x) => arranged.referenceAssetIds.includes(x._id)),
+        arranged.referenceAssetIds.map((id) => {
+          const asset = data.assets.find((x) => x._id === id);
+          if (!asset) throw Error("已选的主体原图缺失");
+          return asset;
+        }),
+      );
+      const studio = data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION;
+      const designs = await designRefs(
+        ctx,
+        (arranged.designSelections ?? []).map((choice) => {
+          const entry = data.snapshot.designLibrary?.find(
+            (d) => d.designId === choice.designId && d.theme === choice.theme,
+          );
+          if (!entry) throw Error("所选设计不属于本批资料快照");
+          return entry;
+        }),
       );
       const prompt = compositionPrompt(
         data.snapshot.spec,
         arranged,
         candidate.label,
         data.snapshot.composePrompt,
+        !studio,
       );
-      const result = await editImage({ references: refs, spec: data.snapshot.spec, prompt });
-      const images = await outputImages(result.bytes, data.snapshot.spec);
-      const storageId = await ctx.storage.store(new Blob([images.original], { type: "image/png" })),
-        previewId = await ctx.storage.store(new Blob([images.preview], { type: "image/jpeg" }));
+      const result = await editImage({
+        model: data.snapshot.imageModel,
+        references: refs,
+        designs,
+        studio,
+        softReferenceIds: arranged.softReferenceIds,
+        spec: data.snapshot.spec,
+        prompt,
+      });
+      const images = await outputImages(result.bytes, data.snapshot.spec, studio);
+      const stored: Id<"_storage">[] = [];
       let used = false;
       try {
+        const storageId = await ctx.storage.store(
+          new Blob([images.original], { type: "image/png" }),
+        );
+        stored.push(storageId);
+        const previewId = await ctx.storage.store(
+          new Blob([images.preview], { type: "image/jpeg" }),
+        );
+        stored.push(previewId);
+        const providerOriginalId = studio
+          ? await ctx.storage.store(new Blob([new Uint8Array(result.bytes)], { type: "image/png" }))
+          : undefined;
+        if (providerOriginalId) stored.push(providerOriginalId);
         used = await ctx.runMutation(internal.jobs.complete, {
           ...a,
           storageId,
           previewId,
+          ...(providerOriginalId ? { providerOriginalId } : {}),
           contentHash: hashBytes(images.original),
           model: result.model,
-          prompt,
+          prompt: result.prompt,
           providerId: result.providerId,
         });
       } finally {
-        if (!used) {
-          await ctx.storage.delete(storageId);
-          await ctx.storage.delete(previewId);
-        }
+        if (!used) await Promise.all(stored.map((id) => ctx.storage.delete(id)));
       }
     } catch (e) {
       await ctx.runMutation(internal.jobs.failed, {

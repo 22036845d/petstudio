@@ -3,14 +3,29 @@ import sharp from "sharp";
 import { z } from "zod";
 import {
   ARRANGE_PROMPT,
+  DEFAULT_STUDIO_IMAGE_MODEL,
   arrangementSchema,
+  studioArrangementSchema,
+  paidThemes,
+  isSmallSolo,
+  type DesignTheme,
   verifyArrangement,
+  verifyDesignChoices,
   canonical,
   drawingText,
   type Arrangement,
   type Spec,
 } from "@petstudio/domain";
-export type Reference = { id: string; bytes: Uint8Array; name: string; contentType: string };
+import {
+  sheetsFor,
+  identityInput,
+  onPureWhite,
+  contactSheet,
+  type Reference,
+} from "./portraitImages";
+export type { Reference } from "./portraitImages";
+export type DesignReference = Reference & { theme: DesignTheme };
+
 function key() {
   const k = process.env.OPENAI_API_KEY;
   if (!k) throw Error("缺少 OPENAI_API_KEY：尚未连接真实图片模型");
@@ -35,6 +50,8 @@ export async function analyze(input: {
   messages: { id: string; text: string }[];
   notes: string;
   rules: string;
+  studio?: boolean;
+  designs?: DesignReference[];
   artwork: string;
   siblings: unknown[];
   model: string;
@@ -42,42 +59,27 @@ export async function analyze(input: {
   key();
   if (input.references.length > 80)
     throw Error("本订单超过 80 张素材，暂未支持；原图保留且未触发收费生成");
-  // Every original participates in a labelled contact sheet, including inline photos.
-  // Groups of eight bound request image count; no subject is silently discarded.
-  const sheets: string[] = [];
-  for (let i = 0; i < input.references.length; i += 8) {
-    const group = input.references.slice(i, i + 8);
-    const tiles = await Promise.all(
-      group.map(async (ref, j) => {
-        const photo = await sharp(Buffer.from(ref.bytes))
-          .rotate()
-          .resize(384, 340, { fit: "contain", background: "white" })
-          .jpeg({ quality: 85 })
-          .toBuffer();
-        const label = Buffer.from(
-          `<svg width="384" height="44"><rect width="384" height="44" fill="white"/><text x="8" y="28" font-size="18">PHOTO ${i + j + 1}</text></svg>`,
-        );
-        return [
-          { input: photo, left: (j % 4) * 384, top: Math.floor(j / 4) * 384 },
-          { input: label, left: (j % 4) * 384, top: Math.floor(j / 4) * 384 + 340 },
-        ];
-      }),
-    );
-    const image = await sharp({
-      create: {
-        width: 1536,
-        height: Math.ceil(group.length / 4) * 384,
-        channels: 3,
-        background: "white",
-      },
-    })
-      .composite(tiles.flat())
-      .jpeg({ quality: 88 })
-      .toBuffer();
-    sheets.push(`data:image/jpeg;base64,${image.toString("base64")}`);
-  }
+  const designs = input.designs ?? [],
+    eligible = paidThemes(input.spec);
+  if (input.studio && eligible.some((theme) => !designs.some((d) => d.theme === theme)))
+    throw Error("已购主题缺少可用的设计原图");
+  if (designs.some((d) => !eligible.includes(d.theme))) throw Error("设计图不属于已购买主题");
+  const sheets = await sheetsFor(input.references, "PHOTO"),
+    designSheets = await sheetsFor(designs, "DESIGN");
+  const schema = input.studio ? studioArrangementSchema : arrangementSchema;
   const data = {
     paidSpec: input.spec,
+    ...(input.studio
+      ? {
+          eligibleDesigns: designs.map((d, i) => ({
+            label: "DESIGN " + (i + 1),
+            designId: d.id,
+            theme: d.theme,
+            name: drawingText(d.name),
+          })),
+          halfLengthSingle: isSmallSolo(input.spec),
+        }
+      : {}),
     targetArtwork: input.artwork,
     allArtworkItems: input.siblings,
     photos: input.references.map((r, i) => ({
@@ -93,13 +95,16 @@ export async function analyze(input: {
     messages: [
       {
         role: "system",
-        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.`,
+        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
       },
       {
         role: "user",
         content: [
           { type: "text", text: canonical(data) },
-          ...sheets.map((url) => ({ type: "image_url", image_url: { url, detail: "high" } })),
+          ...[...sheets, ...designSheets].map((url) => ({
+            type: "image_url",
+            image_url: { url, detail: "high" },
+          })),
         ],
       },
     ],
@@ -108,26 +113,62 @@ export async function analyze(input: {
       json_schema: {
         name: "portrait_requirements",
         strict: true,
-        schema: z.toJSONSchema(arrangementSchema, { target: "draft-7" }),
+        schema: z.toJSONSchema(schema, { target: "draft-7" }),
       },
     },
   });
-  return verifyArrangement(
-    arrangementSchema.parse(result),
+  const parsed = input.studio
+    ? studioArrangementSchema.parse(result)
+    : arrangementSchema.parse(result);
+  const arranged = verifyArrangement(
+    parsed,
     input.spec,
     input.references.map((r) => r.id),
     input.messages.map((m) => m.id),
   );
+  if (input.studio) {
+    verifyDesignChoices(
+      input.spec,
+      arranged.designSelections ?? [],
+      designs.map((d) => ({ designId: d.id, theme: d.theme })),
+    );
+    const selected = new Set(arranged.referenceAssetIds);
+    if (
+      arranged.softReferenceIds?.some((id) => !selected.has(id)) ||
+      (arranged.frontReferenceId &&
+        (!isSmallSolo(input.spec) ||
+          !selected.has(arranged.frontReferenceId) ||
+          !arranged.subjects[0]?.assetIds.includes(arranged.frontReferenceId)))
+    )
+      throw Error("清晰度或正面参考缺少对应的顾客原图");
+    if (isSmallSolo(input.spec) && !arranged.frontReferenceId)
+      arranged.assumptions.push(
+        "照片中没有可核实的正面视角，A 使用最接近正面的原始角度，不重画五官。",
+      );
+    if (arranged.softReferenceIds?.length)
+      arranged.assumptions.push(
+        "所选原照有模糊区域，构图输入采用温和清晰化；无法从原照辨认的细节保留不确定性。",
+      );
+  }
+  return arranged;
 }
 export async function editImage(input: {
+  model?: string;
   references: Reference[];
   spec: Spec;
   prompt: string;
-}): Promise<{ bytes: Uint8Array; model: string; providerId: string }> {
+  studio?: boolean;
+  designs?: DesignReference[];
+  softReferenceIds?: string[];
+}): Promise<{ bytes: Uint8Array; model: string; providerId: string; prompt: string }> {
   key();
   if (!input.references.length || input.references.length > 16)
     throw Error("每张构图需要 1–16 张已归属的参考照片");
-  const model = process.env.IMAGE_MODEL ?? "gpt-image-2",
+  const model =
+      input.model ??
+      (input.studio
+        ? (process.env.STUDIO_IMAGE_MODEL ?? DEFAULT_STUDIO_IMAGE_MODEL)
+        : (process.env.IMAGE_MODEL ?? "gpt-image-2")),
     form = new FormData();
   form.set("model", model);
   form.set("prompt", input.prompt);
@@ -143,18 +184,56 @@ export async function editImage(input: {
   );
   form.set("output_format", "png");
   if (model === "gpt-image-1.5") form.set("input_fidelity", "high");
-  for (const ref of input.references) {
-    const image = await sharp(Buffer.from(ref.bytes))
-      .rotate()
-      .resize({ width: 2000, height: 2000, fit: "inside", withoutEnlargement: true })
-      .png()
-      .toBuffer();
-    form.append(
-      "image[]",
-      new Blob([new Uint8Array(image)], { type: "image/png" }),
-      `${ref.id}.png`,
+  const decorations = input.designs ?? [];
+  if (input.studio) {
+    const required = paidThemes(input.spec);
+    if (
+      decorations.length !== required.length ||
+      required.some((theme) => decorations.filter((d) => d.theme === theme).length !== 1)
+    )
+      throw Error("本次编辑必须为每个已购买的主题使用一份匹配的设计图");
+  }
+  if (decorations.length && !input.studio) throw Error("旧批次不接受额外的装饰输入");
+  if (input.studio) form.set("background", "transparent");
+  const roles: string[] = [];
+  const append = (bytes: Buffer, name: string, role: string) => {
+    form.append("image[]", new Blob([new Uint8Array(bytes)], { type: "image/png" }), name + ".png");
+    roles.push("Input " + (roles.length + 1) + ": " + role);
+  };
+  const slots = 16 - decorations.length;
+  const standalone = input.references.length <= slots ? input.references.length : slots - 1;
+  const prepared = await Promise.all(
+    input.references.map(async (p) => ({
+      ...p,
+      bytes: new Uint8Array(await identityInput(p, !!input.softReferenceIds?.includes(p.id))),
+    })),
+  );
+  for (const p of prepared.slice(0, standalone))
+    append(Buffer.from(p.bytes), p.id, "subject identity PHOTO " + p.id);
+  if (standalone < prepared.length) {
+    const rest = prepared.slice(standalone),
+      labels = rest.map((_, i) => "PHOTO " + (i + 1));
+    const sheet = await contactSheet(rest, labels);
+    append(
+      await sharp(sheet).png().toBuffer(),
+      "additional-subject-views",
+      "additional subject views, " + rest.map((p, i) => labels[i] + "=" + p.id).join(", "),
     );
   }
+  for (const d of decorations) {
+    const image = await sharp(Buffer.from(d.bytes)).rotate().png().toBuffer();
+    append(
+      image,
+      d.id,
+      "paid " +
+        d.theme +
+        " DESIGN " +
+        d.id +
+        "; match its motifs and palette; ignore any scenery, paper, subjects or words in the sample",
+    );
+  }
+  if (input.studio)
+    form.set("prompt", input.prompt + "\nReference order (roles are fixed):\n" + roles.join("\n"));
   const response = await fetch("https://api.openai.com/v1/images/edits", {
     method: "POST",
     headers: { Authorization: `Bearer ${key()}` },
@@ -168,16 +247,17 @@ export async function editImage(input: {
   return {
     bytes: new Uint8Array(Buffer.from(encoded, "base64")),
     model,
+    prompt: String(form.get("prompt")),
     providerId: response.headers.get("x-request-id") ?? "unavailable",
   };
 }
-export async function outputImages(bytes: Uint8Array, spec: Spec) {
+export async function outputImages(bytes: Uint8Array, spec: Spec, studio = false) {
   // Contain + padding preserves all pixels and the purchased ratio; never stretch/crop pets.
   const width = spec.width >= spec.height ? 1800 : Math.round((1800 * spec.width) / spec.height),
     height = spec.height >= spec.width ? 1800 : Math.round((1800 * spec.height) / spec.width);
-  const original = new Uint8Array(bytes),
+  const original = studio ? await onPureWhite(bytes) : new Uint8Array(bytes),
     preview = new Uint8Array(
-      await sharp(Buffer.from(bytes))
+      await sharp(Buffer.from(original))
         .rotate()
         .resize(width, height, { fit: "contain", background: "white" })
         .jpeg({ quality: 90, mozjpeg: true })

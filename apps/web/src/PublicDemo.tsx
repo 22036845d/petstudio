@@ -23,7 +23,7 @@ export function PublicDemo() {
         </Link>
       </header>
       <h1>两只狗，一幅方形肖像</h1>
-      <p className="sample-spec">8 × 8 英寸 · 两只宠物 · 三张 AI 构图</p>
+      <p className="sample-spec">历史批次 · 8 × 8 英寸 · 两只宠物</p>
       <div className="sample-candidates">
         {options.map((o) => (
           <figure key={o.label}>
@@ -49,7 +49,7 @@ export function PublicDemo() {
         <div>
           <h2>顾客要求</h2>
           <p>保留原照片中两只宠物在一起的姿态，去掉户外背景。</p>
-          <p>三个版本使用同一张参考照和购买规格，变化集中在主体间距与留白。</p>
+          <p>这组早期构图使用暖调底色。工作室现行规则为纯白底。</p>
         </div>
       </section>
       <footer>

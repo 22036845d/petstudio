@@ -67,6 +67,12 @@ Set `OPENAI_API_KEY`, `ANALYSIS_MODEL` and `IMAGE_MODEL` server-side. The defaul
 
 Before the first real test, use one authorized sample and a named test mailbox. Verify all three returned images, paid counts, markings, requested placement, and forbidden decorations. Inspect generation request IDs and stored model/prompt versions. Then use a genuine incoming message from the test mailbox and click Send in the app; verify its conversation, body and attachment in Sent Items and the test inbox. Record the evidence privately. Never use a customer's mailbox for development testing.
 
+## Private design references
+
+Open Settings and upload each design under its actual theme. A design becomes available within the signed-in workspace. Disabling it excludes it from new batches and keeps previous snapshots readable. The original and its normalized visual reference stay in Convex Storage. The image editor receives the selected reference bytes at generation time, so the operator’s computer can be offline.
+
+New batches pin their image model from `STUDIO_IMAGE_MODEL`, with `gpt-image-2.6-flare` as the default. It must support reference image edits, PNG output and transparent backgrounds. The Dec 1 test deployment’s existing `gpt-image-2` rejected transparent edit requests. The new model returned a usable alpha channel. Older snapshots retain their previous generation path. [OpenAI image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting)
+
 ## Expo
 
 Use Expo Go compatible with SDK 58, or an SDK 58 development build. Set both `EXPO_PUBLIC_` endpoints to the same Convex deployment as Web. Run `pnpm dev:mobile` and scan the QR code. Better Auth uses the `petstudio` scheme and SecureStore. Add only the exact development origin required by your Expo Go session to Convex `ADDITIONAL_TRUSTED_ORIGINS`; do not allow arbitrary origins.

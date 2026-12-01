@@ -5,13 +5,20 @@ import { member, fail } from "./access";
 export const allowed = internalQuery({
   args: {
     assetId: v.optional(v.id("assets")),
+    designId: v.optional(v.id("designs")),
     candidateId: v.optional(v.id("candidates")),
     original: v.optional(v.boolean()),
   },
   returns: v.id("_storage"),
   handler: async (ctx, a) => {
     const user = await member(ctx);
-    if (Boolean(a.assetId) === Boolean(a.candidateId)) fail("INVALID_INPUT", "须指定一张图片");
+    if ([a.assetId, a.designId, a.candidateId].filter(Boolean).length !== 1)
+      fail("INVALID_INPUT", "须指定一张图片");
+    if (a.designId) {
+      const row = await ctx.db.get(a.designId);
+      if (!row || row.workspace !== user.workspace) fail("NOT_FOUND", "设计图不可访问");
+      return a.original ? row.originalStorageId : row.storageId;
+    }
     if (a.assetId) {
       const row = await ctx.db.get(a.assetId);
       if (!row || row.workspace !== user.workspace) fail("NOT_FOUND", "图片不可访问");
@@ -32,6 +39,7 @@ export const allowed = internalQuery({
 export const read = action({
   args: {
     assetId: v.optional(v.id("assets")),
+    designId: v.optional(v.id("designs")),
     candidateId: v.optional(v.id("candidates")),
     original: v.optional(v.boolean()),
   },

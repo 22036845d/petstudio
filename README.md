@@ -23,6 +23,16 @@ The exact initial reply is:
 
 Editing changes only the current reply. **保存为默认回复** is a separate operation for future replies. An active editor is local state: image selection, template edits from another client and realtime subscriptions do not replace its text.
 
+## Current portrait rules and design library
+
+Workspace members upload PNG, JPEG or WebP designs in **设置 → 装饰参考图库** and select the purchased theme. Originals and model references are stored in private Convex Storage. Glass Garden, Christmas, Halloween and birthday have independent collections. A missing purchased theme produces a visible data error before model calls. Adding the missing reference and syncing the order starts generation automatically.
+
+The vision model sees separate, numbered sheets of subject photos and eligible designs. It selects one design per paid theme based on the subjects’ overall colours. The selection, reason and design version are saved for the batch. Each image edit receives the actual selected design files alongside the identity references. A plain order sends no decoration references.
+
+The studio requests a transparent foreground and composites it onto opaque RGB white. The full-resolution PNG preserves solid light fur and skin without a colour-key operation. The new rule applies to new batches. Existing images and delivery history retain their original versions. The public two-dog gallery shows an earlier batch.
+
+For a 20 × 20 cm single-pet or single-person portrait, including the store’s 8 × 8 inch equivalent, A uses an evidenced frontal half-length view, B crops the original view to half length, and C varies the half-length framing. If no frontal reference exists, A uses the closest supported view and records that assumption. Soft references receive conservative luminance sharpening and limited resizing before editing. Fine detail missing from every source remains uncertain.
+
 ## Stack and structure
 
 | Path                      | Responsibility                                                                                                            |
