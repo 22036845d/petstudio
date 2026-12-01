@@ -14,15 +14,6 @@
   ],
   "headers": [
     {
-      "source": "/demo-media/public-gallery.webm",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "video/webm"
-        }
-      ]
-    },
-    {
       "source": "/mobile/:platform(ios|android).json",
       "headers": [
         {
@@ -46,6 +37,13 @@
           "value": "Accept"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/demo-media/public-gallery.webm",
+      "destination": "/demo-media/workbench-walkthrough.mp4",
+      "permanent": false
     }
   ]
 }

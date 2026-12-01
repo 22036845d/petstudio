@@ -42,7 +42,12 @@ function Login() {
           选好你喜欢的一张，写下建议，回复顾客。
         </p>
         <Link to="/demo" className="login-sample">
-          <img src="/demo-media/b.webp" alt="两只狗的实际构图示例" width="150" height="150" />
+          <img
+            src="/demo-media/terrier/b.webp"
+            alt="棕白色小狗的头肩肖像示例"
+            width="150"
+            height="150"
+          />
           <span>查看三张真实构图 ↗</span>
         </Link>
         <small>构图建议由 AI 辅助生成，发送由你决定。</small>

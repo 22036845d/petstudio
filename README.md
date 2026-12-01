@@ -4,9 +4,15 @@ A composition and email reply workspace for Uncle Pet Museum. Shopify supplies t
 
 **Verified on December 1.** The hosted service read real Shopify specifications and checked Gmail in the background. Nine private order replays produced 27 different 3072 × 3072 OpenAI compositions. A separate operator-triggered reply has a confirmed Gmail Sent record. The preview below uses an authorized public example. [Verification](docs/VERIFICATION.md) · [Mailbox setup](docs/DEPLOYMENT.md)
 
-[Production workspace](https://petstudio-lyart.vercel.app) · [Public example](https://petstudio-lyart.vercel.app/demo) · [30-second screen recording](https://petstudio-lyart.vercel.app/demo-media/public-gallery.webm) · [GitHub Actions](https://github.com/22036845d/petstudio/actions)
+[Production workspace](https://petstudio-lyart.vercel.app) · [Public example](https://petstudio-lyart.vercel.app/demo) · [Watch the studio walkthrough](https://petstudio-lyart.vercel.app/demo#walkthrough) · [GitHub Actions](https://github.com/22036845d/petstudio/actions)
 
-![Reference photo and three independently generated composition candidates](docs/demo-media/composition-example.jpg)
+At my custom pet art studio, collecting photos, preparing instructions for the artist, reviewing a draft and emailing it to the customer took an estimated 50–200 clicks per order. PetStudio prepares three compositions automatically. In my studio workflow, choosing one and replying in the original thread typically takes 1–3 clicks. These figures are operator estimates.
+
+| Customer photo                                                                                              | A · Standard                                                                       | B · Closer                                                    | C · Wider                                                                    |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![Original photo of a brown-and-white dog wearing a tie](apps/web/public/demo-media/terrier/reference.webp) | ![Standard head-and-shoulders portrait](apps/web/public/demo-media/terrier/a.webp) | ![Closer portrait](apps/web/public/demo-media/terrier/b.webp) | ![Wider portrait showing the tie](apps/web/public/demo-media/terrier/c.webp) |
+
+The order specified a 20 × 20 cm single-pet portrait with a white background and no decoration. The customer wrote “Here are a few pictures.” and gave no further composition instructions.
 
 ## Product flow
 
@@ -43,7 +49,7 @@ OpenAI vision reviews the photos and drawing requests and selects the primary re
 
 Manage designs under **设置 → 装饰参考图库**. Each entry has a template ID, private original, preview, supported canvas formats and placement rule. A named, available style takes precedence over the studio’s default for that theme and format. Christmas design 50 uses two independently positioned upper corners. Glass Garden keeps the original floral layout. The operator chooses its default explicitly. A missing style is identified on the artwork. Supplying the requested original or choosing its default wakes affected portraits. This repository contains synthetic geometry tests. Private customer headshots and their outputs stay in workspace storage.
 
-Other formats use the studio image-edit pipeline. It matches an actual paid ornament to the subjects’ colours and requests a transparent foreground for white compositing. Small single-person works retain the three half-length variants. The public two-dog gallery shows an earlier approved batch.
+Other formats use the studio image-edit pipeline. It matches an actual paid ornament to the subjects’ colours and requests a transparent foreground for white compositing. Small single-person works retain the three half-length variants. The public walkthrough features the square single-pet portrait preset.
 
 New candidates receive a source-preserving HD delivery file after composition. A bounded luminance filter enhances existing edges, then scales the finalized artwork proportionally onto the purchased canvas. The target long edge is 3072 pixels. JPEG quality and then dimensions step down as necessary to stay below 2.9 MB. The Web comparison shows the actual dimensions and offers a full-size view and download. The displayed HD download and future email attachment share the same file and digest. The private composition master, references, previous send intents and their attachments remain available. A failed HD export can resume from the stored master without rerunning the model. [Sharp resize API](https://sharp.pixelplumbing.com/api-resize/) · [Sharp JPEG options](https://sharp.pixelplumbing.com/api-output/)
 

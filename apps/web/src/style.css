@@ -932,69 +932,132 @@ summary {
   letter-spacing: -0.04em;
   margin: 42px 0 12px;
 }
-.sample-spec,
-.sample-candidates figcaption p {
-  color: #58695d;
+.sample-story {
+  max-width: 50rem;
+  margin-bottom: 28px;
 }
-.sample-candidates {
-  margin: 28px 0 34px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(12px, 2vw, 26px);
+.sample-story p,
+.sample-reference p,
+.sample-candidates p {
+  color: #4c6053;
+  line-height: 1.65;
+  margin: 8px 0;
 }
-.sample-candidates figure {
-  margin: 0;
-}
-.sample-candidates figure button {
-  display: block;
-  position: relative;
-  width: 100%;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 14px;
-  border: 1px solid #d6ded2;
-}
-.sample-candidates figure button img {
-  width: 100%;
-  height: auto;
-  aspect-ratio: 1;
-  display: block;
-}
-.sample-candidates figure button svg {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
+.sample-story a,
+.sample-recording a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   color: #345b43;
+  font-weight: 600;
+  padding: 9px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.sample-candidates figcaption {
-  padding: 12px 2px;
-}
-.sample-candidates figcaption p {
-  margin: 6px 0;
+.public-sample h2 {
+  font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+  margin: 0 0 8px;
 }
 .sample-reference {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 20px 0;
-  border-top: 1px solid #d6ded2;
+  gap: clamp(16px, 3vw, 36px);
+  padding: 20px clamp(12px, 2.2vw, 28px);
+  background: #fffefa;
+  border: 1px solid #d6ded2;
+  border-radius: 16px;
+}
+.sample-reference figure,
+.sample-candidates figure {
+  margin: 0;
+}
+.sample-reference figure {
+  flex: 0 0 clamp(100px, 24vw, 160px);
 }
 .sample-reference img {
-  width: min(25vw, 150px);
+  display: block;
+  width: 100%;
   height: auto;
-  border-radius: 9px;
+  border-radius: 8px;
 }
-.sample-reference h2 {
-  font-size: 1.25rem;
+.sample-reference figcaption,
+.sample-section-title span {
+  color: #546958;
+  font-size: 0.875rem;
+}
+.sample-reference figcaption {
+  margin-top: 6px;
+}
+.sample-reference p:last-child {
+  margin-bottom: 0;
+}
+.sample-section-title {
+  margin: 30px 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.sample-section-title h2 {
+  margin-bottom: 0;
+}
+.sample-candidates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 2vw, 24px);
+}
+.sample-candidates button {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  overflow: hidden;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #d6ded2;
+}
+.sample-candidates button img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.sample-candidates button svg {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  color: #345b43;
+}
+.sample-candidates figcaption {
+  padding: 10px 0;
+}
+.sample-candidates figcaption p {
+  margin: 4px 0 0;
+}
+.sample-recording {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid #d6ded2;
+}
+.sample-recording video {
+  display: block;
+  width: min(100%, 900px);
+  height: auto;
+  border: 1px solid #d6ded2;
+  border-radius: 10px;
+  background: #f6f7f2;
 }
 .public-sample footer {
   border-bottom: 0;
-  margin-top: 24px;
+  border-top: 1px solid #d6ded2;
+  padding: 16px 0;
+  margin-top: 22px;
   color: #345b43;
 }
 @media (max-width: 650px) {
-  .sample-candidates {
-    grid-template-columns: 1fr;
+  .public-sample {
+    padding-top: 18px;
   }
   .public-sample header {
     padding-bottom: 16px;
@@ -1002,8 +1065,26 @@ summary {
   .public-sample .brand {
     margin: 0;
   }
+  .public-sample h1 {
+    margin-top: 26px;
+  }
   .sample-reference {
     align-items: flex-start;
+  }
+  .public-sample .compare-grid {
+    gap: 4px;
+  }
+  .public-sample .compare-grid img {
+    height: min(36dvh, 320px);
+  }
+  .public-sample .compare-grid figure {
+    margin: 4px 0;
+  }
+  .sample-candidates figcaption {
+    font-size: 0.875rem;
+  }
+  .sample-candidates button svg {
+    width: 13px;
   }
   .login-sample img {
     width: 62px;
