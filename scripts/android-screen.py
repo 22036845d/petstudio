@@ -24,6 +24,7 @@ def center(node):
 
 
 def locate(value, *, exact_id=False, scroll=False, seconds=50):
+    root = None
     until = time.monotonic() + seconds
     while time.monotonic() < until:
         try:
@@ -39,7 +40,7 @@ def locate(value, *, exact_id=False, scroll=False, seconds=50):
         # Expo Go's first-run tips and Android's local-network permission.
         for node in root.iter("node"):
             title = (node.get("text") or node.get("content-desc") or "").strip().lower()
-            if title in {"continue", "got it", "allow", "continue without an account"}:
+            if title in {"continue", "got it", "allow", "continue without an account", "skip", "not now", "dismiss", "open"}:
                 adb("shell", "input", "tap", *center(node))
                 break
         else:
@@ -48,6 +49,16 @@ def locate(value, *, exact_id=False, scroll=False, seconds=50):
                 adb("shell", "input", "swipe", str(width // 2), str(height * 3 // 4),
                     str(width // 2), str(height * 2 // 5), "350")
         time.sleep(1)
+    findings = []
+    if root is not None:
+        for node in root.iter("node"):
+            label = (node.get("text") or node.get("content-desc") or "").strip()
+            if not label or "@" in label or node.get("password") == "true":
+                continue
+            if node.get("class") != "android.widget.EditText":
+                findings.append(label[:80])
+    diagnostic = " | ".join(dict.fromkeys(findings))[:360].replace("%", "%25").replace("\n", " ")
+    print(f"::error title=Android UI::Waiting for {value}. Visible labels: {diagnostic}", flush=True)
     raise RuntimeError("Native screen did not expose " + value)
 
 

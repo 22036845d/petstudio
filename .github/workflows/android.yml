@@ -37,6 +37,7 @@ jobs:
           pnpm --filter @petstudio/web dev --port 5174 --strictPort > "$RUNNER_TEMP/web.log" 2>&1 &
           pnpm --filter @petstudio/mobile exec expo start --go --localhost --port 8084 --max-workers 2 > "$RUNNER_TEMP/metro.log" 2>&1 &
           curl -fL --retry 3 -o "$RUNNER_TEMP/expo-go.apk" 'https://github.com/expo/expo-go-releases/releases/download/Expo-Go-58.0.6/Expo-Go-58.0.6.apk'
+          echo "d15a4e02fc97ac4d86b8bfa4bde9dad377359fa26a42f40ff84a1f718bd70fb8  $RUNNER_TEMP/expo-go.apk" | sha256sum --check
       - name: Enable hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
