@@ -4,4 +4,4 @@
 - Built a reference-based portrait pipeline that combined Shopify purchase options with an emailed pet photo and generated three distinct OpenAI compositions from one immutable input snapshot.
 - Integrated a read-only Shopify Admin GraphQL connection with server-side credential exchange and encrypted token storage; verified a real order's purchased variant and custom attributes through Convex.
 
-The hosted application, GitHub CI and OpenAI generation were verified. Customer delivery, physical-device operation, sales impact and time savings have not been measured. Local Web/Expo Web login, WebSocket synchronization and draft-preservation E2E checks were verified; production Microsoft Graph sending still needs delegated mailbox verification.
+The hosted application, GitHub CI and OpenAI generation were verified. Customer delivery, physical-device operation, sales impact and time savings have not been measured. Web and Expo Web also authenticated against the hosted backend. Changing the selection on Expo Web updated the production website and preserved its edited draft. Production Microsoft Graph sending still needs delegated mailbox verification.
