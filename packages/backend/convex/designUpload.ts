@@ -5,14 +5,21 @@ import { hashBytes } from "@petstudio/domain";
 import { action } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { designTheme } from "./schema";
+import { designTheme, canvasFormat, templateLayout } from "./schema";
 
 export const add = action({
-  args: { theme: designTheme, name: v.string(), bytes: v.bytes() },
+  args: {
+    theme: designTheme,
+    name: v.string(),
+    bytes: v.bytes(),
+    fileName: v.optional(v.string()),
+    canvases: v.optional(v.array(canvasFormat)),
+    layout: v.optional(templateLayout),
+  },
   returns: v.object({ id: v.id("designs"), created: v.boolean() }),
   handler: async (
     ctx,
-    { theme, name, bytes },
+    { theme, name, bytes, fileName, canvases, layout },
   ): Promise<{ id: Id<"designs">; created: boolean }> => {
     const workspace = await ctx.runQuery(internal.designs.session, {});
     if (
@@ -25,6 +32,10 @@ export const add = action({
         code: "INVALID_DESIGN",
         message: "请上传 8 MiB 以内的设计图并填写款名。",
       });
+    if (canvases && (!canvases.length || new Set(canvases).size !== canvases.length))
+      throw new ConvexError({ code: "BAD_FORMAT", message: "请选择适用画幅。" });
+    if (layout === "topCorners" && theme !== "christmas")
+      throw new ConvexError({ code: "BAD_LAYOUT", message: "独立上角布局仅用于圣诞素材。" });
     const input = sharp(Buffer.from(bytes), { limitInputPixels: 40000000, failOn: "error" });
     const meta = await input.metadata().catch(() => {
       throw new ConvexError({
@@ -59,6 +70,14 @@ export const add = action({
         workspace,
         theme,
         name: name.trim(),
+        fileName: fileName
+          ?.split(/[\\\\/]/)
+          .pop()
+          ?.slice(0, 150),
+        canvases: canvases ?? ["square", "portrait", "landscape"],
+        layout: layout ?? "original",
+        width: meta.autoOrient?.width ?? meta.width,
+        height: meta.autoOrient?.height ?? meta.height,
         hash: hashBytes(normalized),
         storageId,
         originalStorageId,

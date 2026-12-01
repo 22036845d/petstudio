@@ -25,13 +25,13 @@ Editing changes only the current reply. **保存为默认回复** is a separate 
 
 ## Current portrait rules and design library
 
-Workspace members upload PNG, JPEG or WebP designs in **设置 → 装饰参考图库** and select the purchased theme. Originals and model references are stored in private Convex Storage. Glass Garden, Christmas, Halloween and birthday have independent collections. A missing purchased theme produces a visible data error before model calls. Adding the missing reference and syncing the order starts generation automatically.
+A 20 × 20 cm or store-equivalent 8 × 8 inch item with one pet and zero people uses the square head-and-shoulders preset. A purchased plain, Glass Christmas or Glass Garden option determines the decoration. Gift descriptions in the email have no effect on the purchase. The customer’s named photo, pose or framing takes precedence. A is the studio standard, B is closer around the eyes, and C includes more upper chest and white space. Each version uses the same primary photo and store template.
 
-The vision model sees separate, numbered sheets of subject photos and eligible designs. It selects one design per paid theme based on the subjects’ overall colours. The selection, reason and design version are saved for the batch. Each image edit receives the actual selected design files alongside the identity references. A plain order sends no decoration references.
+The vision model selects the source and measures facial landmarks. U²-NetP estimates the pet silhouette. Sharp composites the original pet colours above the actual ornament pixels on solid white. Each candidate has its own crop, output, digest and mail preview. The layered renderer preserves existing marks and visible anatomy. Difficult silhouettes, low-resolution sources and overlapping subjects can still produce imperfect fur edges. An earlier mobile or desktop batch keeps its original inputs, selections and reply history.
 
-The studio requests a transparent foreground and composites it onto opaque RGB white. The full-resolution PNG preserves solid light fur and skin without a colour-key operation. The new rule applies to new batches. Existing images and delivery history retain their original versions. The public two-dog gallery shows an earlier batch.
+Manage designs under **设置 → 装饰参考图库**. Each entry has a template ID, private original, preview, supported canvas formats and placement rule. A named, available style takes precedence over the studio’s default for that theme and format. Christmas design 50 uses two independently positioned upper corners. Glass Garden keeps the original floral layout. The operator chooses its default explicitly. A missing style is identified on the artwork. Supplying the requested original or choosing its default wakes affected portraits. This repository contains synthetic geometry tests. Private customer headshots and their outputs stay in workspace storage.
 
-For a 20 × 20 cm single-pet or single-person portrait, including the store’s 8 × 8 inch equivalent, A uses an evidenced frontal half-length view, B crops the original view to half length, and C varies the half-length framing. If no frontal reference exists, A uses the closest supported view and records that assumption. Soft references receive conservative luminance sharpening and limited resizing before editing. Fine detail missing from every source remains uncertain.
+Other formats use the studio image-edit pipeline. It matches an actual paid ornament to the subjects’ colours and requests a transparent foreground for white compositing. Small single-person works retain the three half-length variants. The public two-dog gallery shows an earlier approved batch.
 
 ## Stack and structure
 
@@ -52,7 +52,7 @@ flowchart LR
   I --> C[Convex orders / artworks / messages / private assets]
   C --> T[Atomic snapshot + batch + A/B/C]
   T --> O[Versioned vision organization]
-  O --> G[3 independent image edit jobs]
+  O --> G[3 crop/composite or image-edit jobs]
   G --> R[Private originals + email previews]
   W[Web + Expo / Better Auth] <-->|typed realtime APIs| C
   W -->|explicit Send click| F[Frozen send intent]

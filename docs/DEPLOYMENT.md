@@ -69,9 +69,11 @@ Before the first real test, use one authorized sample and a named test mailbox. 
 
 ## Private design references
 
-Open Settings and upload each design under its actual theme. A design becomes available within the signed-in workspace. Disabling it excludes it from new batches and keeps previous snapshots readable. The original and its normalized visual reference stay in Convex Storage. The image editor receives the selected reference bytes at generation time, so the operator’s computer can be offline.
+Open Settings and upload each design under its actual theme. A design becomes available within the signed-in workspace. Disabling it excludes it from new batches and keeps previous snapshots readable. The original and its normalized visual reference stay in Convex Storage. The backend reads the selected source bytes from private storage during production generation.
 
-New batches pin their image model from `STUDIO_IMAGE_MODEL`, with `gpt-image-2.6-flare` as the default. It must support reference image edits, PNG output and transparent backgrounds. The Dec 1 test deployment’s existing `gpt-image-2` rejected transparent edit requests. The new model returned a usable alpha channel. Older snapshots retain their previous generation path. [OpenAI image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting)
+Square single-pet portraits use the primary source, a verified U²-NetP foreground model and Sharp. The first headshot fetches the pinned weights and stores them in Convex Storage. To verify the deployment before starting a batch, run `pnpm exec convex run --prod portraitSample:warmEngine` in the backend package. `HEAD_GEOMETRY_MODEL` defaults to `gpt-5.4` and requires image inputs and strict JSON schema support. The CLI reports success only after ONNX Runtime creates a CPU inference session. Choose each square default under **设置 → 装饰参考图库**. Set Christmas 50 to the independent upper-corner layout and keep flower templates on their original layout.
+
+Other new batches pin their image model from `STUDIO_IMAGE_MODEL`, with `gpt-image-2.6-flare` as the default. It must support reference image edits, PNG output and transparent backgrounds. The Dec 1 test deployment’s existing `gpt-image-2` rejected transparent edit requests. The new model returned a usable alpha channel. Older snapshots retain their previous generation path. [OpenAI image prompting guide](https://developers.openai.com/api/docs/guides/image-prompting)
 
 ## Expo
 

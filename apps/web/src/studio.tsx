@@ -9,6 +9,7 @@ import {
   sendLabels,
   DEFAULT_REPLY,
   THEME_NAMES,
+  HEAD_LABELS,
   COMPOSE_PROMPT,
 } from "@petstudio/domain";
 import {
@@ -172,6 +173,8 @@ function WorkbenchLoaded({
     batchId && batchId !== data.artwork.latestBatch ? { batchId } : "skip",
   );
   const snapshot = batchId && batchId !== data.artwork.latestBatch ? historical : data.snapshot;
+  const head = snapshot?.studioRuleVersion === "square-pet-head-v3";
+  const primary = head ? snapshot?.arrangement?.subjects[0] : null;
   const selected = data.candidates.find((c) => c._id === data.artwork.selectedCandidate);
   const existing = selected
     ? data.sends.find(
@@ -257,7 +260,13 @@ function WorkbenchLoaded({
               <div className="candidate-caption">
                 <div>
                   <strong>
-                    {label === "A" ? "平衡布局" : label === "B" ? "紧凑布局" : "舒展布局"}
+                    {head
+                      ? HEAD_LABELS[label]
+                      : label === "A"
+                        ? "平衡布局"
+                        : label === "B"
+                          ? "紧凑布局"
+                          : "舒展布局"}
                   </strong>
                   <small>
                     {c?.status === "completed"
@@ -315,7 +324,10 @@ function WorkbenchLoaded({
               <dt>实际收件人</dt>
               <dd>
                 {target?.gmailTest && "Gmail 测试回复 · "}
-                {target?.recipients.join(", ") ?? "无可回复顾客来信"}
+                {target?.recipients.join(", ") ??
+                  (data.order.origin === "studioSample"
+                    ? "私有试构图，未关联顾客原邮件"
+                    : "无可回复顾客来信")}
               </dd>
               {target && !target.mailboxConnected && <dd>邮箱尚未接通，可先选图并编辑回复。</dd>}
               <dt>原邮件主题</dt>
@@ -401,14 +413,30 @@ function WorkbenchLoaded({
         </div>
         <div className="source-grid">
           <div>
-            <h3>已购买规格</h3>
+            <h3>{data.order.origin === "studioSample" ? "试构图规格" : "已购买规格"}</h3>
             <p>{data.artwork.rawOptions}</p>
+            {head && <p>20 × 20 cm 单宠头肩肖像 · A 标准 / B 稍近 / C 稍松</p>}
+            {primary && (
+              <figure className="selected-design">
+                <PrivateImage
+                  assetId={primary.primaryAssetId as Id<"assets">}
+                  alt="本批宠物主照片"
+                />
+                <figcaption>
+                  <strong>
+                    主照片 · {data.assets.find((a) => a._id === primary.primaryAssetId)?.name}
+                  </strong>
+                  <p>{primary.reason}</p>
+                </figcaption>
+              </figure>
+            )}
             <h3>要求整理</h3>
             <p>
               {snapshot?.arrangement?.summaryZh ??
                 data.artwork.error ??
                 "正在读取照片及要求，无需人工确认即可开始生成。"}
             </p>
+            {snapshot?.notes && <p>订单或工作室补充要求 · {snapshot.notes}</p>}
             {snapshot?.studioRuleVersion && <p>本批采用纯白底构图规则。</p>}
             {snapshot?.arrangement?.designSelections?.map((choice) => {
               const d = snapshot.designLibrary?.find((row) => row.designId === choice.designId);
@@ -626,7 +654,7 @@ function SettingsLoaded({
         <h2>构图规则</h2>
         <p>
           固定规则：纯白底。仅使用已购主题的装饰。20 × 20
-          厘米单宠或单人采用三种半身构图。清晰化保留毛色、肤色、五官与表情。
+          厘米单宠采用标准、稍近、稍松三种头肩构图，单人采用三种半身构图。清晰化保留毛色、肤色、五官与表情。
         </p>
         <label htmlFor="compose-rules">工作室补充说明</label>
         <textarea id="compose-rules" value={compose} onChange={(e) => setCompose(e.target.value)} />

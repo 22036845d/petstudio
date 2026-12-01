@@ -16,3 +16,5 @@ The three independent image calls already finished. Capture a new batch’s wait
 ## Repeatable local checks
 
 `pnpm test:integration` verifies real Better Auth sessions, authenticated image bytes and live Convex subscriptions. `pnpm test:e2e` drives Web and Expo Web with visibly synthetic fixtures, exercising selection, editable drafts and a safe mailbox failure. Screenshots and reports stay in ignored `test-results/`. The [provider verification record](VERIFICATION.md) and [Gmail setup](GMAIL-TEST.md) distinguish those checks from the real sample.
+
+For the signed-in square headshot demonstration, open the private studio sample. Compare A, B and C, check the primary photo and original Christmas design below the candidates, and try editing while switching candidates. A studio sample without a verified incoming message has no recipient. Use the explicitly bound test-mail order for the reply-and-attachment step.

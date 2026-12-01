@@ -11,6 +11,7 @@ import {
   THEMES,
 } from "./studioRules";
 export * from "./studioRules";
+export * from "./headPortrait";
 
 export const DEFAULT_REPLY =
   "I’d suggest this composition 👍🏻 It will look really beautiful when it’s painted, and the overall effect will be great. Would this be okay with you? 😊❤️";

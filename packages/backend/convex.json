@@ -1,1 +1,5 @@
-{ "node": { "externalPackages": ["sharp", "imapflow", "mailparser", "nodemailer"] } }
+{
+  "node": {
+    "externalPackages": ["sharp", "imapflow", "mailparser", "nodemailer", "onnxruntime-web"]
+  }
+}

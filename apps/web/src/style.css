@@ -1078,3 +1078,32 @@ summary {
   object-fit: contain;
   background: white;
 }
+
+.design-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+}
+.design-info {
+  margin: 0.45rem 0;
+}
+.design-info small,
+.design-info label {
+  display: block;
+}
+.design-info code {
+  overflow-wrap: anywhere;
+  font-size: 0.76rem;
+}
+.design-info fieldset {
+  border: 0;
+  padding: 6px 0;
+  margin: 0;
+}
+.design-info fieldset label {
+  display: inline-flex;
+  gap: 3px;
+  margin-right: 8px;
+}
+.design-info button,
+.design-grid figure > button {
+  margin: 3px 4px 3px 0;
+}

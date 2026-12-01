@@ -15,7 +15,46 @@ export const designTheme = v.union(
   v.literal("halloween"),
   v.literal("birthday"),
 );
+export const canvasFormat = v.union(
+  v.literal("square"),
+  v.literal("portrait"),
+  v.literal("landscape"),
+);
+export const templateLayout = v.union(v.literal("original"), v.literal("topCorners"));
+const templateOptions = {
+  canvases: v.optional(v.array(canvasFormat)),
+  defaultFor: v.optional(v.array(canvasFormat)),
+  layout: v.optional(templateLayout),
+  fileName: v.optional(v.string()),
+  width: v.optional(v.number()),
+  height: v.optional(v.number()),
+};
+const point = v.object({ x: v.number(), y: v.number() });
+const frameBox = v.object({
+  left: v.number(),
+  top: v.number(),
+  right: v.number(),
+  bottom: v.number(),
+});
+export const headGeometry = v.object({
+  head: frameBox,
+  eyes: point,
+  chestEndY: v.number(),
+  frontOutline: v.array(point),
+  exclusions: v.array(v.object({ part: v.string(), points: v.array(point) })),
+  requestedFrame: v.union(frameBox, v.null()),
+  frameQuote: v.union(v.string(), v.null()),
+});
+export const headLayers = v.object({
+  mainAssetId: v.id("assets"),
+  cutoutId: v.id("_storage"),
+  decorationId: v.optional(v.id("_storage")),
+  engine: v.string(),
+  geometryModel: v.string(),
+  geometry: headGeometry,
+});
 export const designFields = {
+  ...templateOptions,
   workspace: v.string(),
   theme: designTheme,
   name: v.string(),
@@ -25,6 +64,8 @@ export const designFields = {
   originalStorageId: v.id("_storage"),
 };
 export const designEntry = v.object({
+  ...templateOptions,
+  originalStorageId: v.optional(v.id("_storage")),
   designId: v.id("designs"),
   theme: designTheme,
   name: v.string(),
@@ -84,6 +125,7 @@ export const sendStatus = v.union(
   v.literal("unknown"),
 );
 export const orderFields = {
+  origin: v.optional(v.literal("studioSample")),
   workspace: v.string(),
   shop: v.string(),
   externalId: v.string(),
@@ -95,6 +137,7 @@ export const orderFields = {
   error: v.optional(v.string()),
 };
 export const artworkFields = {
+  sampleDesignIds: v.optional(v.array(v.id("designs"))),
   workspace: v.string(),
   orderId: v.id("orders"),
   lineItemId: v.string(),
@@ -145,7 +188,21 @@ export const assetFields = {
 export const snapshotFields = {
   imageModel: v.optional(v.string()),
   generationInputHash: v.optional(v.string()),
-  studioRuleVersion: v.optional(v.literal("white-portrait-v2")),
+  studioRuleVersion: v.optional(
+    v.union(v.literal("white-portrait-v2"), v.literal("square-pet-head-v3")),
+  ),
+  sourceStudy: v.optional(
+    v.object({
+      priorBatchId: v.id("batches"),
+      assetId: v.id("assets"),
+      sourceHash: v.string(),
+      model: v.string(),
+      geometry: headGeometry,
+    }),
+  ),
+  headLayers: v.optional(headLayers),
+  geometryModel: v.optional(v.string()),
+  pinnedDesignIds: v.optional(v.array(v.id("designs"))),
   designLibrary: v.optional(v.array(designEntry)),
   workspace: v.string(),
   artworkId: v.id("artworks"),
@@ -292,6 +349,10 @@ export const settingsDoc = v.object({
   ...settingsFields,
 });
 export default defineSchema({
+  portraitResources: defineTable({ version: v.string(), storageId: v.id("_storage") }).index(
+    "by_version",
+    ["version"],
+  ),
   designs: defineTable(designFields)
     .index("by_workspace_theme_active", ["workspace", "theme", "active"])
     .index("by_content", ["workspace", "theme", "hash"]),

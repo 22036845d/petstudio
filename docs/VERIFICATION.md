@@ -56,3 +56,9 @@ A separate 20 × 20 cm single-pet test used a cropped, slightly softened copy of
 ## Remaining live acceptance
 
 Complete Microsoft personal-account consent when available. Validate an operator-selected reply in the isolated Gmail test workspace and check the actual test inbox. Verify the native Expo Go workflow on a phone.
+
+## Private square headshot verification, December 1
+
+Convex Cloud processed one real private pet source with the original portrait-format Christmas template. The matching workspace settings contained 14 identified template files. Both configured workspaces had Christmas 50 as the square default and no Garden default. OpenAI selected the source and measured the subject. U²-NetP ran on the server, and three independent Sharp jobs wrote 1536 × 1536 originals with distinct hashes and corresponding mail previews. A private revision reused a source-only OpenAI measurement from the same original to tighten the crop and remove more of the rear body. The source digest, model and immutable prior input must match for that replay. Each output keeps the original ears, markings and open mouth with the paws outside the frame. The supplied target photograph was used only for visual comparison.
+
+The production web browser check authenticated with Better Auth, loaded all three protected previews above the materials, read the pinned primary photo and template, enlarged a candidate and edited a multiline reply. An unauthenticated read failed. This private sample has no verified incoming email and had zero send attempts. Source images, customer outputs and private screenshots are excluded from Git.

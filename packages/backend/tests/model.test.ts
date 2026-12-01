@@ -262,3 +262,55 @@ it("shows eligible ornament images separately to vision, binds the design choice
   await expect(analyze(input)).rejects.toThrow("设计图库");
   await expect(analyze({ ...input, designs: [] })).rejects.toThrow("缺少");
 });
+
+it("honours a source photo named by the customer and keeps the unpaid Christmas gift order plain", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "mock");
+  const bytes = await image(),
+    refs = ["portrait", "side"].map((id) => ({
+      id,
+      name: id + ".png",
+      contentType: "image/png",
+      bytes,
+    }));
+  const response = {
+    summaryZh: "一只宠物",
+    subjects: [
+      {
+        id: "dog",
+        kind: "pet",
+        description: "dog",
+        assetIds: ["portrait", "side"],
+        primaryAssetId: "portrait",
+        reason: "清晰",
+      },
+    ],
+    requirements: [],
+    assumptions: [],
+    upgrades: [],
+    referenceAssetIds: ["portrait"],
+    exclusions: [],
+    prohibitions: [],
+    placement: [],
+    templateRequests: [],
+    requestedPhoto: { identifier: "side.png", quote: "use side.png", assetId: "side" },
+  };
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ choices: [{ message: { content: JSON.stringify(response) } }] }),
+  );
+  const result = await analyze({
+    spec: { ...spec, width: 8, height: 8 },
+    references: refs,
+    messages: [{ id: "incoming", text: "For a Christmas gift, use side.png." }],
+    notes: "",
+    rules: "",
+    headCatalog: [],
+    artwork: "one",
+    siblings: [],
+    model: "controlled",
+  });
+  expect(result.subjects[0]?.primaryAssetId).toBe("side");
+  expect(result.referenceAssetIds[0]).toBe("side");
+  expect(result.designSelections).toEqual([]);
+  expect(result).not.toHaveProperty("requestedPhoto");
+  expect(result).not.toHaveProperty("templateRequests");
+});

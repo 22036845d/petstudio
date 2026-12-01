@@ -10,7 +10,9 @@ Local endpoints assigned during this run: Convex client `http://127.0.0.1:3212`,
 
 ## Verified local delivery
 
-`pnpm check`, 68 business tests, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. A later real OpenAI batch is recorded below. The public GitHub repository, hosted CI, Vercel and Convex Cloud have since been verified. Physical-phone and production Graph checks remain open. See `VERIFICATION.md` for exact conditions.
+`pnpm check`, the business test suite, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. A later real OpenAI batch is recorded below. The public GitHub repository, hosted CI, Vercel and Convex Cloud have since been verified. Physical-phone and production Graph checks remain open. See `VERIFICATION.md` for exact conditions.
+
+The deployed square single-pet preset uses the same source pixels across the three framings. Christmas 50 is the square default. The operator will select the Garden default under **设置 → 装饰参考图库**. A private sample can be selected and edited without a customer recipient. See the headshot section of [the verification record](VERIFICATION.md).
 
 ## External evidence
 

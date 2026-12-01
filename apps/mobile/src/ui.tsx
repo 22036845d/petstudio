@@ -48,29 +48,39 @@ export function Button({
 export function PrivateImage({
   assetId,
   candidateId,
+  designId,
 }: {
   assetId?: Id<"assets">;
   candidateId?: Id<"candidates">;
+  designId?: Id<"designs">;
 }) {
   const read = useAction(api.files.read),
-    [uri, setUri] = useState("");
+    id = assetId ?? candidateId ?? designId;
+  const [loaded, setLoaded] = useState<{ id: typeof id; uri?: string; error?: string }>();
+  const current = loaded?.id === id ? loaded : undefined;
   useEffect(() => {
     let active = true;
-    void read({ assetId, candidateId })
+    void read({ assetId, candidateId, designId })
       .then((r) => {
         if (active)
-          setUri(`data:${r.contentType};base64,${fromByteArray(new Uint8Array(r.bytes))}`);
+          setLoaded({
+            id,
+            uri: `data:${r.contentType};base64,${fromByteArray(new Uint8Array(r.bytes))}`,
+          });
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (active)
+          setLoaded({ id, error: error instanceof Error ? error.message : "图片暂时无法读取" });
+      });
     return () => {
       active = false;
     };
-  }, [assetId, candidateId, read]);
-  return uri ? (
-    <Image source={{ uri }} style={s.image} resizeMode="contain" />
+  }, [assetId, candidateId, designId, id, read]);
+  return current?.uri ? (
+    <Image source={{ uri: current.uri }} style={s.image} resizeMode="contain" />
   ) : (
     <View style={[s.image, s.center]}>
-      <Text>正在加载图片…</Text>
+      <Text>{current?.error ?? "正在加载图片…"}</Text>
     </View>
   );
 }

@@ -3,7 +3,13 @@ import { v } from "convex/values";
 import { loadSourceImage } from "./providers/sourceImage";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { compositionPrompt, hashBytes, drawingText, STUDIO_RULE_VERSION } from "@petstudio/domain";
+import {
+  compositionPrompt,
+  hashBytes,
+  drawingText,
+  STUDIO_RULE_VERSION,
+  HEAD_PORTRAIT_VERSION,
+} from "@petstudio/domain";
 import {
   analyze,
   editImage,
@@ -11,6 +17,7 @@ import {
   type Reference,
   type DesignReference,
 } from "./providers/model";
+import { prepareHeadBatch, composeHeadCandidate } from "./providers/headBatch";
 import type { ActionCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 async function references(ctx: ActionCtx, assets: Doc<"assets">[]): Promise<Reference[]> {
@@ -49,22 +56,49 @@ export const arrange = internalAction({
     try {
       const data = await ctx.runQuery(internal.pipeline.sourceData, { batchId });
       if (data.batch.state !== "arranging" || data.snapshot.arrangement) return null;
-      const result = await analyze({
-        studio: data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION,
-        designs: await designRefs(ctx, data.snapshot.designLibrary ?? []),
-        spec: data.snapshot.spec,
-        references: await references(ctx, data.assets),
-        messages: data.messages.map((m) => ({ id: m._id, text: drawingText(m.text) })),
-        notes: drawingText(data.snapshot.notes),
-        rules: data.snapshot.arrangePrompt,
-        model: data.snapshot.model,
-        artwork: `${data.artwork.lineItemId}/${data.artwork.unitIndex + 1}`,
-        siblings: data.siblings.map((a) => ({
-          key: `${a.lineItemId}/${a.unitIndex + 1}`,
-          title: a.title,
-          spec: a.spec,
-        })),
-      });
+      const head = data.snapshot.studioRuleVersion === HEAD_PORTRAIT_VERSION;
+      const study = data.snapshot.sourceStudy;
+      const previous = study
+        ? await ctx.runQuery(internal.pipeline.sourceData, { batchId: study.priorBatchId })
+        : null;
+      if (
+        study &&
+        (!previous?.snapshot.arrangement ||
+          previous.artwork._id !== data.artwork._id ||
+          previous.snapshot.generationInputHash !== data.snapshot.generationInputHash ||
+          previous.snapshot.arrangement.subjects[0]?.primaryAssetId !== study.assetId)
+      )
+        throw Error("试构图定位与当前输入不一致。");
+      const result =
+        previous?.snapshot.arrangement ??
+        (await analyze({
+          headCatalog: head ? (data.snapshot.designLibrary ?? []) : undefined,
+          pinnedDesignIds: data.snapshot.pinnedDesignIds,
+          studio: data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION,
+          designs: head ? [] : await designRefs(ctx, data.snapshot.designLibrary ?? []),
+          spec: data.snapshot.spec,
+          references: await references(ctx, data.assets),
+          messages: data.messages.map((m) => ({ id: m._id, text: drawingText(m.text) })),
+          notes: drawingText(data.snapshot.notes),
+          rules: data.snapshot.arrangePrompt,
+          model: data.snapshot.model,
+          artwork: `${data.artwork.lineItemId}/${data.artwork.unitIndex + 1}`,
+          siblings: data.siblings.map((a) => ({
+            key: `${a.lineItemId}/${a.unitIndex + 1}`,
+            title: a.title,
+            spec: a.spec,
+          })),
+        }));
+      if (head) {
+        if (study)
+          result.assumptions.push(
+            "本次复用同一原照已完成的耳尖和上胸定位，重新抠图并合成三种取景。",
+          );
+        else
+          result.assumptions.push("三个版本使用同一主照片的前景像素，固定装饰从选定模板原件合成。");
+        await prepareHeadBatch(ctx, batchId, data.snapshot, data.assets, result);
+        return null;
+      }
       result.assumptions.push(
         "如模型画布与购买比例不同，预览采用等比缩放并留白，不拉伸或裁切主体；原始输出保留。",
       );
@@ -89,41 +123,46 @@ export const generate = internalAction({
       const data = await ctx.runQuery(internal.pipeline.sourceData, { batchId: candidate.batchId });
       const arranged = data.snapshot.arrangement;
       if (!arranged) throw Error("需求快照尚未完成");
-      const refs = await references(
-        ctx,
-        arranged.referenceAssetIds.map((id) => {
-          const asset = data.assets.find((x) => x._id === id);
-          if (!asset) throw Error("已选的主体原图缺失");
-          return asset;
-        }),
-      );
-      const studio = data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION;
-      const designs = await designRefs(
-        ctx,
-        (arranged.designSelections ?? []).map((choice) => {
-          const entry = data.snapshot.designLibrary?.find(
-            (d) => d.designId === choice.designId && d.theme === choice.theme,
-          );
-          if (!entry) throw Error("所选设计不属于本批资料快照");
-          return entry;
-        }),
-      );
-      const prompt = compositionPrompt(
-        data.snapshot.spec,
-        arranged,
-        candidate.label,
-        data.snapshot.composePrompt,
-        !studio,
-      );
-      const result = await editImage({
-        model: data.snapshot.imageModel,
-        references: refs,
-        designs,
-        studio,
-        softReferenceIds: arranged.softReferenceIds,
-        spec: data.snapshot.spec,
-        prompt,
-      });
+      const head = data.snapshot.studioRuleVersion === HEAD_PORTRAIT_VERSION,
+        studio = data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION;
+      const result = head
+        ? await composeHeadCandidate(ctx, data.snapshot, candidate.label)
+        : await (async () => {
+            const refs = await references(
+              ctx,
+              arranged.referenceAssetIds.map((id) => {
+                const asset = data.assets.find((x) => x._id === id);
+                if (!asset) throw Error("已选的主体原图缺失");
+                return asset;
+              }),
+            );
+            const designs = await designRefs(
+              ctx,
+              (arranged.designSelections ?? []).map((choice) => {
+                const entry = data.snapshot.designLibrary?.find(
+                  (d) => d.designId === choice.designId && d.theme === choice.theme,
+                );
+                if (!entry) throw Error("所选设计不属于本批资料快照");
+                return entry;
+              }),
+            );
+            const prompt = compositionPrompt(
+              data.snapshot.spec,
+              arranged,
+              candidate.label,
+              data.snapshot.composePrompt,
+              !studio,
+            );
+            return await editImage({
+              model: data.snapshot.imageModel,
+              references: refs,
+              designs,
+              studio,
+              softReferenceIds: arranged.softReferenceIds,
+              spec: data.snapshot.spec,
+              prompt,
+            });
+          })();
       const images = await outputImages(result.bytes, data.snapshot.spec, studio);
       const stored: Id<"_storage">[] = [];
       let used = false;

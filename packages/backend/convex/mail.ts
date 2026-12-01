@@ -19,6 +19,7 @@ export const target = query({
   ),
   handler: async (ctx, a) => {
     const { artwork } = await artworkAccess(ctx, a.artworkId);
+    if ((await ctx.db.get(artwork.orderId))?.origin === "studioSample") return null;
     const message = await ctx.db
       .query("messages")
       .withIndex("by_order", (q) => q.eq("orderId", artwork.orderId))
@@ -72,6 +73,8 @@ export const request = mutation({
     const candidate = await ctx.db.get(a.candidateId),
       source = await ctx.db.get(a.sourceMessageId),
       order = await ctx.db.get(artwork.orderId);
+    if (order?.origin === "studioSample")
+      fail("NO_ORIGINAL_MAIL", "这是私有试构图，没有已核实的顾客原邮件。请从对应的真实订单发送。");
     if (
       !candidate ||
       candidate.artworkId !== artwork._id ||

@@ -25,7 +25,11 @@ export function optionThemes(key: string, value: string): DesignTheme[] {
   const val = value.trim();
   if (!val) return [];
   const keyed = themesIn(key);
-  if (keyed.length) return declined.test(val) ? [] : keyed;
+  if (keyed.length) {
+    if (declined.test(val)) return [];
+    if (keyed.length === 1) return keyed;
+    return keyed.filter((t) => themesIn(val).includes(t));
+  }
   if (
     !/design|theme|decoration|add.?on|purchased variant|装饰|裝飾|主[题題]|[设設][计計]/i.test(key)
   )

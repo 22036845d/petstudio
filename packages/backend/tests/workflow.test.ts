@@ -730,7 +730,7 @@ describe("private studio designs and immutable composition inputs", () => {
   });
 });
 
-it("runs an automatic decorated batch through vision and all three image workers using the same actual design attachment", async () => {
+it("keeps the general image-edit path for 30 cm portraits with the same real design attachment in all three jobs", async () => {
   const f = await setup(),
     sharp = (await import("sharp")).default;
   const subject = new Uint8Array(
@@ -745,8 +745,8 @@ it("runs an automatic decorated batch through vision and all three image workers
   );
   const drawing = {
     ...spec,
-    width: 20,
-    height: 20,
+    width: 30,
+    height: 30,
     unit: "cm" as const,
     decorations: ["Glass Garden: Yes"],
   };
@@ -791,7 +791,7 @@ it("runs an automatic decorated batch through vision and all three image workers
                   { theme: "garden", designId: id, reasonZh: "粉花与暖色毛发搭配" },
                 ],
                 softReferenceIds: [],
-                frontReferenceId: f.asset.id,
+                frontReferenceId: null,
               }),
             },
           },
@@ -835,4 +835,256 @@ it("runs an automatic decorated batch through vision and all three image workers
   expect(
     done.candidates.every((c) => c.providerOriginalId && c.prompt?.includes("paid garden DESIGN")),
   ).toBe(true);
+});
+
+describe("square head portrait workflow", () => {
+  it("automatically renders three distinct private portraits from one frozen photo and ornament, with no mail side effect", async () => {
+    const f = await setup(),
+      sharp = (await import("sharp")).default;
+    const photo = await sharp({
+      create: { width: 130, height: 180, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    })
+      .composite([
+        {
+          input: await sharp({
+            create: { width: 72, height: 115, channels: 3, background: "#a06e55" },
+          })
+            .png()
+            .toBuffer(),
+          left: 27,
+          top: 26,
+        },
+      ])
+      .png()
+      .toBuffer();
+    const bright = await sharp({
+      create: { width: 80, height: 80, channels: 3, background: "#fafafa" },
+    })
+      .png()
+      .toBuffer();
+    const uploaded = await f.owner.action(api.designUpload.add, {
+      theme: "christmas",
+      name: "50 · Ribbon",
+      fileName: "ribbon.png",
+      bytes: Uint8Array.from(bright).buffer,
+    });
+    await f.owner.mutation(api.designs.setDefault, { id: uploaded.id, canvas: "square" });
+    const sample = {
+      title: "Private study",
+      fileName: "subject.png",
+      photo: Uint8Array.from(photo).buffer,
+      theme: "christmas" as const,
+      notes: "Keep the visible ears.",
+    };
+    const id = await f.owner.action(api.portraitSample.create, sample);
+    expect(await f.owner.action(api.portraitSample.create, sample)).toBe(id);
+    const before = await f.owner.query(api.pipeline.detail, { artworkId: id });
+    expect(before.order.origin).toBe("studioSample");
+    expect(before.artwork.customerApproval).toBe("pending");
+    expect(before.candidates.map((c) => c.status)).toEqual(["queued", "queued", "queued"]);
+    expect(before.batches).toHaveLength(1);
+    const asset = before.assets[0]!,
+      batchId = before.batches[0]!._id;
+    expect(before.snapshot?.designLibrary?.[0]?.originalStorageId).toBeDefined();
+    await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: false });
+    const session = await import("../convex/providers/portraitEngine"),
+      matte = await import("../convex/providers/headMatte");
+    const engine = vi
+      .spyOn(session, "portraitEngine")
+      .mockResolvedValue({} as Awaited<ReturnType<typeof session.portraitEngine>>);
+    const extract = vi.spyOn(matte, "extractPet").mockResolvedValue(photo);
+    vi.stubEnv("OPENAI_API_KEY", "test");
+    const names: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (!String(url).endsWith("/chat/completions"))
+        throw Error("Unexpected image redraw or email");
+      const body = JSON.parse(String(init.body));
+      const name = body.response_format.json_schema.name;
+      names.push(name);
+      const value =
+        name === "head_landmarks"
+          ? {
+              head: { left: 205, top: 143, right: 765, bottom: 548 },
+              eyes: { x: 489, y: 297 },
+              chestEndY: 817,
+              frontOutline: Array.from({ length: 8 }, () => ({ x: 500, y: 400 })),
+              exclusions: [],
+              requestedFrame: null,
+              frameQuote: null,
+            }
+          : {
+              summaryZh: "一只宠物",
+              requirements: [],
+              assumptions: [],
+              upgrades: [],
+              subjects: [
+                {
+                  id: "pet",
+                  kind: "pet",
+                  description: "dog",
+                  assetIds: [asset._id],
+                  primaryAssetId: asset._id,
+                  reason: "清楚可见双眼和耳尖",
+                },
+              ],
+              referenceAssetIds: [asset._id],
+              exclusions: [],
+              prohibitions: [],
+              placement: [],
+              templateRequests: [],
+              requestedPhoto: {
+                identifier: "subject.png",
+                quote: "Invented customer instruction",
+                assetId: asset._id,
+              },
+            };
+      return Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+    });
+    try {
+      await f.t.action(internal.workers.arrange, { batchId });
+      const organized = await f.owner.query(api.pipeline.detail, { artworkId: id });
+      expect(organized.artwork.error).toBeUndefined();
+      expect(organized.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
+      expect(organized.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(uploaded.id);
+      for (let i = 0; i < 2; i++) {
+        await f.t.mutation(internal.jobs.dispatch, {});
+        const current = await f.owner.query(api.pipeline.detail, { artworkId: id });
+        for (const c of current.candidates.filter((x) => x.status === "generating"))
+          await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
+      }
+      const ready = await f.owner.query(api.pipeline.detail, { artworkId: id });
+      expect(ready.candidates.map((c) => c.status)).toEqual([
+        "completed",
+        "completed",
+        "completed",
+      ]);
+      expect(new Set(ready.candidates.map((c) => c.contentHash)).size).toBe(3);
+      expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
+      expect(engine).toHaveBeenCalledTimes(1);
+      expect(extract).toHaveBeenCalledTimes(1);
+      await f.owner.mutation(api.pipeline.select, { candidateId: ready.candidates[1]!._id });
+      expect(await f.owner.query(api.mail.target, { artworkId: id })).toBeNull();
+      await expect(
+        f.owner.mutation(api.mail.request, {
+          artworkId: id,
+          candidateId: ready.candidates[1]!._id,
+          sourceMessageId: f.messageId,
+          body: "Final ❤️",
+          intentKey: "wrong-thread",
+        }),
+      ).rejects.toThrow("原邮件");
+      expect((await f.owner.query(api.pipeline.detail, { artworkId: id })).sends).toEqual([]);
+      await expect(f.t.action(api.portraitSample.create, sample)).rejects.toThrow("登录");
+      expect(organized.snapshot?.arrangement?.requirements).toEqual([
+        { text: sample.notes, sourceMessageId: "order-note" },
+      ]);
+      const study = {
+        artworkId: id,
+        priorBatchId: batchId,
+        sourceHash: asset.hash,
+        model: organized.snapshot!.geometryModel!,
+        geometry: organized.snapshot!.headLayers!.geometry,
+      };
+      await expect(
+        f.t.mutation(internal.samples.restoreStudy, { ...study, sourceHash: "different-photo" }),
+      ).rejects.toThrow("原照片");
+      await expect(
+        f.t.mutation(internal.samples.restoreStudy, { ...study, artworkId: f.art._id }),
+      ).rejects.toThrow("同一私有");
+      await expect(f.t.mutation(internal.samples.restoreStudy, study)).rejects.toThrow("已变更");
+      await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: true });
+      await f.owner.mutation(api.designs.setDefault, { id: uploaded.id, canvas: "square" });
+      const restored = await f.t.mutation(internal.samples.restoreStudy, study);
+      expect(await f.t.mutation(internal.samples.restoreStudy, study)).toBe(restored);
+      await f.t.action(internal.workers.arrange, { batchId: restored });
+      const revised = await f.owner.query(api.pipeline.detail, { artworkId: id });
+      expect(revised.snapshot?.sourceStudy?.assetId).toBe(asset._id);
+      expect(revised.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
+      expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
+      expect(extract).toHaveBeenCalledTimes(2);
+    } finally {
+      engine.mockRestore();
+      extract.mockRestore();
+    }
+  });
+  it("recovers a missing Garden default once and keeps ready or other workspaces' portraits untouched", async () => {
+    const f = await setup();
+    await f.t.run((ctx) =>
+      ctx.db.patch(f.art._id, {
+        spec: { ...spec, width: 8, height: 8, decorations: ["theme: Glass Garden"] },
+      }),
+    );
+    const [first] = await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId });
+    await f.t.mutation(internal.jobs.arrangementFailed, {
+      batchId: first!,
+      error: "缺少Glass Garden的方形默认款。请在设置 → 装饰参考图库选款。",
+    });
+    expect(await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId })).toEqual([first]);
+    const art = {
+      workspace: "studio",
+      theme: "garden" as const,
+      active: true,
+      storageId: f.storageId,
+      originalStorageId: f.storageId,
+    };
+    const one = await f.t.mutation(internal.designs.register, {
+      ...art,
+      name: "Green",
+      hash: "green",
+    });
+    const two = await f.t.mutation(internal.designs.register, {
+      ...art,
+      name: "Blue",
+      hash: "blue",
+    });
+    await f.t.mutation(internal.pipeline.resumeTemplates, { workspace: "studio", theme: "garden" });
+    expect(
+      (await f.owner.query(api.pipeline.detail, { artworkId: f.art._id })).batches,
+    ).toHaveLength(1);
+    await f.t.mutation(internal.members.grant, {
+      subject: "elsewhere",
+      workspace: "other",
+      name: "Other",
+    });
+    await expect(
+      f.t
+        .withIdentity({ subject: "elsewhere" })
+        .mutation(api.designs.setDefault, { id: one.id, canvas: "square" }),
+    ).rejects.toThrow("找不到");
+    await f.owner.mutation(api.designs.setDefault, { id: one.id, canvas: "square" });
+    await f.t.mutation(internal.pipeline.resumeTemplates, { workspace: "studio", theme: "garden" });
+    const after = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(after.batches).toHaveLength(2);
+    expect(after.artwork.error).toBeUndefined();
+    expect(await f.t.mutation(internal.pipeline.finalize, { orderId: f.orderId })).toEqual([
+      after.artwork.latestBatch,
+    ]);
+    await f.owner.mutation(api.designs.setDefault, { id: two.id, canvas: "square" });
+    expect(
+      (await f.owner.query(api.designs.list, {}))
+        .filter((d) => d.defaultFor.includes("square"))
+        .map((d) => d._id),
+    ).toEqual([two.id]);
+    const frozen = await f.owner.query(api.pipeline.batchSnapshot, {
+      batchId: after.artwork.latestBatch!,
+    });
+    expect(frozen?.designLibrary?.find((d) => d.defaultFor?.includes("square"))?.designId).toBe(
+      one.id,
+    );
+    await f.owner.mutation(api.designs.configure, {
+      id: two.id,
+      canvases: ["landscape"],
+      layout: "original",
+    });
+    await expect(
+      f.owner.mutation(api.designs.setDefault, { id: two.id, canvas: "square" }),
+    ).rejects.toThrow("画幅");
+    await expect(
+      f.owner.mutation(api.designs.configure, {
+        id: one.id,
+        canvases: ["square"],
+        layout: "topCorners",
+      }),
+    ).rejects.toThrow("圣诞");
+  });
 });

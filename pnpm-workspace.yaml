@@ -3,6 +3,7 @@ packages:
   - packages/*
 allowBuilds:
   esbuild: true
+  protobufjs: false
   sharp: true
 minimumReleaseAgeExclude:
   - "@oxfmt/binding-android-arm-eabi@0.81.0"

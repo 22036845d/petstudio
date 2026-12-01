@@ -1,4 +1,4 @@
-import { THEME_NAMES } from "@petstudio/domain";
+import { THEME_NAMES, HEAD_LABELS } from "@petstudio/domain";
 import { useRef, useState } from "react";
 import { ScrollView, Text, TextInput, View, Modal, Pressable } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -57,7 +57,13 @@ function Editor({
           <View style={s.row}>
             <Text style={s.subtitle}>候选 {c.label}</Text>
             <Text style={s.meta}>
-              {c.label === "A" ? "平衡" : c.label === "B" ? "紧凑" : "舒展"}
+              {data.snapshot?.studioRuleVersion === "square-pet-head-v3"
+                ? HEAD_LABELS[c.label]
+                : c.label === "A"
+                  ? "平衡"
+                  : c.label === "B"
+                    ? "紧凑"
+                    : "舒展"}
             </Text>
           </View>
           {c.status === "completed" ? (
@@ -103,7 +109,10 @@ function Editor({
         </Text>
         <Text style={s.body}>
           {target?.gmailTest ? "Gmail 测试收件人" : "收件人"}：
-          {target?.recipients.join(", ") ?? "未关联顾客来信"}
+          {target?.recipients.join(", ") ??
+            (data.order.origin === "studioSample"
+              ? "私有试构图，未关联顾客原邮件"
+              : "未关联顾客来信")}
         </Text>
         {target && !target.mailboxConnected && (
           <Text style={s.meta}>邮箱尚未接通，可先选图并编辑回复。</Text>
@@ -162,14 +171,32 @@ function Editor({
         <Text style={s.body}>
           {data.snapshot?.arrangement?.summaryZh ?? data.artwork.error ?? "正在自动整理…"}
         </Text>
+        {data.snapshot?.studioRuleVersion === "square-pet-head-v3" &&
+          data.snapshot.arrangement?.subjects[0] && (
+            <View>
+              <Text style={s.meta}>
+                本批主照片 ·{" "}
+                {
+                  data.assets.find(
+                    (a) => a._id === data.snapshot?.arrangement?.subjects[0]?.primaryAssetId,
+                  )?.name
+                }
+              </Text>
+              <Text style={s.body}>{data.snapshot.arrangement.subjects[0].reason}</Text>
+            </View>
+          )}
+        {data.snapshot?.notes && <Text style={s.meta}>{data.snapshot.notes}</Text>}
         {data.snapshot?.studioRuleVersion && <Text style={s.meta}>本批采用纯白底构图规则。</Text>}
         {data.snapshot?.arrangement?.designSelections?.map((choice) => {
           const d = data.snapshot?.designLibrary?.find((x) => x.designId === choice.designId);
           return (
             d && (
-              <Text key={d.designId} style={s.body}>
-                {THEME_NAMES[d.theme]} · {d.name} · {choice.reasonZh}
-              </Text>
+              <View key={d.designId}>
+                <PrivateImage designId={d.designId} />
+                <Text style={s.body}>
+                  {THEME_NAMES[d.theme]} · {d.name} · {choice.reasonZh}
+                </Text>
+              </View>
             )
           );
         })}

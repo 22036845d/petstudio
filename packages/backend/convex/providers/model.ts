@@ -4,6 +4,10 @@ import { z } from "zod";
 import {
   ARRANGE_PROMPT,
   DEFAULT_STUDIO_IMAGE_MODEL,
+  HEAD_PORTRAIT_PROMPT,
+  templateRequestSchema,
+  chooseHeadTemplates,
+  type TemplateOption,
   arrangementSchema,
   studioArrangementSchema,
   paidThemes,
@@ -31,7 +35,7 @@ function key() {
   if (!k) throw Error("缺少 OPENAI_API_KEY：尚未连接真实图片模型");
   return k;
 }
-async function jsonRequest(body: unknown): Promise<unknown> {
+export async function jsonRequest(body: unknown): Promise<unknown> {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${key()}`, "Content-Type": "application/json" },
@@ -52,6 +56,8 @@ export async function analyze(input: {
   rules: string;
   studio?: boolean;
   designs?: DesignReference[];
+  headCatalog?: TemplateOption[];
+  pinnedDesignIds?: string[];
   artwork: string;
   siblings: unknown[];
   model: string;
@@ -61,14 +67,40 @@ export async function analyze(input: {
     throw Error("本订单超过 80 张素材，暂未支持；原图保留且未触发收费生成");
   const designs = input.designs ?? [],
     eligible = paidThemes(input.spec);
-  if (input.studio && eligible.some((theme) => !designs.some((d) => d.theme === theme)))
+  const head = input.headCatalog !== undefined;
+  if (input.studio && !head && eligible.some((theme) => !designs.some((d) => d.theme === theme)))
     throw Error("已购主题缺少可用的设计原图");
   if (designs.some((d) => !eligible.includes(d.theme))) throw Error("设计图不属于已购买主题");
   const sheets = await sheetsFor(input.references, "PHOTO"),
     designSheets = await sheetsFor(designs, "DESIGN");
-  const schema = input.studio ? studioArrangementSchema : arrangementSchema;
+  const sourceIds = [
+    ...input.messages.map((m) => m.id),
+    ...(input.notes.trim() ? ["order-note"] : []),
+  ];
+  const requestSource = z.enum(
+    (sourceIds.length ? sourceIds : ["order-note"]) as [string, ...string[]],
+  );
+  const headSchema = arrangementSchema.extend({
+    requirements: z.array(z.object({ text: z.string(), sourceMessageId: requestSource })),
+    templateRequests: z.array(templateRequestSchema),
+    requestedPhoto: z
+      .object({ identifier: z.string(), quote: z.string(), assetId: z.string() })
+      .nullable(),
+  });
+  const schema = head ? headSchema : input.studio ? studioArrangementSchema : arrangementSchema;
+  const sources = [...input.messages.map((m) => m.text), input.notes, ...input.spec.decorations];
   const data = {
     paidSpec: input.spec,
+    ...(head
+      ? {
+          templateCatalog: input.headCatalog?.map((d) => ({
+            theme: d.theme,
+            name: d.name,
+            identifier: d.designId,
+            fileName: d.fileName,
+          })),
+        }
+      : {}),
     ...(input.studio
       ? {
           eligibleDesigns: designs.map((d, i) => ({
@@ -77,7 +109,7 @@ export async function analyze(input: {
             theme: d.theme,
             name: drawingText(d.name),
           })),
-          halfLengthSingle: isSmallSolo(input.spec),
+          halfLengthSingle: !head && isSmallSolo(input.spec),
         }
       : {}),
     targetArtwork: input.artwork,
@@ -88,14 +120,15 @@ export async function analyze(input: {
       fileName: drawingText(r.name),
     })),
     customerRequirements: input.messages,
-    operatorDrawingNotes: input.notes,
+    operatorDrawingNotes:
+      head && input.notes ? { id: "order-note", text: input.notes } : input.notes,
   };
   const result = await jsonRequest({
     model: input.model,
     messages: [
       {
         role: "system",
-        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
+        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${head ? "\n" + HEAD_PORTRAIT_PROMPT + "\nThe actual compositor uses original source pixels. Choose exactly one primaryAssetId for the one pet from the pictures of this artwork. Prefer a customer-designated photo/pose/framing before the studio default. requestedPhoto is null unless a particular source photo was requested; cite its literal identifier and verbatim quote. The numbered PHOTO labels correspond to the supplied asset IDs. Other photos verify identity only. For each PURCHASED theme, extract a templateRequests entry ONLY if an actual particular style name, file or design number was explicitly requested. Include its literal name/number and verbatim evidence. A festive gift, general preference or theme name by itself is not a style choice. Return an empty list if unspecified; the program applies the stored default. Do not pick a template by colour. Never claim an order note comes from a source message; use order-note as its source ID when needed." : input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
       },
       {
         role: "user",
@@ -117,15 +150,68 @@ export async function analyze(input: {
       },
     },
   });
-  const parsed = input.studio
-    ? studioArrangementSchema.parse(result)
-    : arrangementSchema.parse(result);
+  const headResult = head ? headSchema.parse(result) : null;
+  const parsed = headResult
+    ? arrangementSchema.parse(headResult)
+    : input.studio
+      ? studioArrangementSchema.parse(result)
+      : arrangementSchema.parse(result);
+  if (head && !input.messages.length) {
+    // A studio sample has no external correspondence: use its actual supplied brief verbatim.
+    parsed.requirements = input.notes.trim()
+      ? [{ text: input.notes, sourceMessageId: "order-note" }]
+      : [];
+  }
+  if (headResult?.requestedPhoto) {
+    const req = headResult.requestedPhoto,
+      subject = parsed.subjects[0];
+    const attested =
+      req.quote.trim() &&
+      sources.some((t) =>
+        t
+          .normalize("NFKC")
+          .toLowerCase()
+          .includes(req.quote.trim().normalize("NFKC").toLowerCase()),
+      );
+    if (attested) {
+      const exact = input.references.find(
+        (r) => r.name.toLowerCase() === req.identifier.toLowerCase() || r.id === req.identifier,
+      );
+      if (!exact && /\.(png|jpe?g|webp|heic)$/i.test(req.identifier))
+        throw Error("顾客指定的主照片「" + req.identifier + "」尚未收到。");
+      const id = exact?.id ?? req.assetId;
+      if (!subject?.assetIds.includes(id))
+        throw Error("顾客指定的照片无法归属本画作，请检查实际来信。");
+      subject.primaryAssetId = id;
+      subject.reason = "顾客指定「" + req.quote + "」。";
+      parsed.referenceAssetIds = [id, ...parsed.referenceAssetIds.filter((p) => p !== id)].slice(
+        0,
+        16,
+      );
+    } else if (subject) {
+      subject.reason =
+        subject.assetIds.length === 1
+          ? "使用本画作唯一可核实的宠物原照。"
+          : "按眼睛、鼻口和耳廓的可辨识度选定本画作的主照片。";
+      parsed.assumptions.push("来信未点名可核实的主照片，按工作室选图规则处理。");
+    }
+  }
   const arranged = verifyArrangement(
     parsed,
     input.spec,
     input.references.map((r) => r.id),
-    input.messages.map((m) => m.id),
+    [...input.messages.map((m) => m.id), ...(head && input.notes ? ["order-note"] : [])],
   );
+  if (headResult) {
+    arranged.designSelections = chooseHeadTemplates(
+      input.spec,
+      headResult.templateRequests,
+      input.headCatalog ?? [],
+      sources,
+      input.pinnedDesignIds,
+    );
+    return arranged;
+  }
   if (input.studio) {
     verifyDesignChoices(
       input.spec,

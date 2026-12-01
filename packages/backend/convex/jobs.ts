@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { verifyDesignChoices } from "@petstudio/domain";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { arrangement, candidateDoc } from "./schema";
+import { arrangement, candidateDoc, headLayers } from "./schema";
 import { artworkAccess, fail } from "./access";
 import { getSettings } from "./settings";
 export const arrangementExpired = internalMutation({
@@ -19,13 +19,13 @@ export const arrangementExpired = internalMutation({
   },
 });
 export const arranged = internalMutation({
-  args: { batchId: v.id("batches"), result: arrangement },
-  returns: v.null(),
-  handler: async (ctx, { batchId, result }) => {
+  args: { batchId: v.id("batches"), result: arrangement, layers: v.optional(headLayers) },
+  returns: v.boolean(),
+  handler: async (ctx, { batchId, result, layers }) => {
     const batch = await ctx.db.get(batchId);
-    if (!batch || batch.state !== "arranging") return null;
+    if (!batch || batch.state !== "arranging") return false;
     const snapshot = await ctx.db.get(batch.snapshotId);
-    if (!snapshot || snapshot.arrangement) return null;
+    if (!snapshot || snapshot.arrangement) return false;
     if (snapshot.studioRuleVersion) {
       try {
         verifyDesignChoices(
@@ -37,12 +37,22 @@ export const arranged = internalMutation({
         fail("INVALID_DESIGN", "所选装饰与已购主题或本批设计快照不匹配");
       }
     }
-    await ctx.db.patch(snapshot._id, { arrangement: result });
+    if (
+      snapshot.studioRuleVersion === "square-pet-head-v3" &&
+      (!layers ||
+        result.subjects[0]?.primaryAssetId !== layers.mainAssetId ||
+        !snapshot.assetIds.includes(layers.mainAssetId))
+    )
+      fail("INVALID_LAYER", "主照片与宠物图层不匹配");
+    await ctx.db.patch(snapshot._id, {
+      arrangement: result,
+      ...(layers ? { headLayers: layers } : {}),
+    });
     await ctx.db.patch(batchId, { state: "generating" });
     const art = await ctx.db.get(batch.artworkId);
     if (art?.latestBatch === batchId) await ctx.db.patch(art._id, { status: "generating" });
     await ctx.scheduler.runAfter(0, internal.jobs.dispatch, {});
-    return null;
+    return true;
   },
 });
 export const arrangementFailed = internalMutation({

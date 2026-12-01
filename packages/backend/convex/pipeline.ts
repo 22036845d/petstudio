@@ -8,6 +8,9 @@ import {
   THEME_NAMES,
   STUDIO_RULE_VERSION,
   DEFAULT_STUDIO_IMAGE_MODEL,
+  usesHeadPortrait,
+  HEAD_PORTRAIT_VERSION,
+  chooseHeadTemplates,
 } from "@petstudio/domain";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
@@ -29,6 +32,7 @@ import {
   batchDoc,
   candidateDoc,
   sendDoc,
+  designTheme,
 } from "./schema";
 
 export async function createBatch(
@@ -45,7 +49,8 @@ export async function createBatch(
     .query("messages")
     .withIndex("by_order", (q) => q.eq("orderId", artwork.orderId))
     .collect();
-  if (!artwork.spec || !assets.length || !messages.length) {
+  const order = await ctx.db.get(artwork.orderId);
+  if (!artwork.spec || !assets.length || (!messages.length && order?.origin !== "studioSample")) {
     await ctx.db.patch(artwork._id, {
       status: "waiting",
       error: !artwork.spec
@@ -57,7 +62,8 @@ export async function createBatch(
     return null;
   }
   const relevant = messages.filter((m) => m.relevant);
-  const order = await ctx.db.get(artwork.orderId);
+  const head = usesHeadPortrait(artwork.spec);
+  const policy = head ? HEAD_PORTRAIT_VERSION : STUDIO_RULE_VERSION;
   const combinedNotes = [order?.note, notes ?? artwork.operatorNotes].filter(Boolean).join("\n");
   const contentHash = hash({
     spec: artwork.spec,
@@ -69,12 +75,15 @@ export async function createBatch(
   // A deliberate manual regeneration owns this input version too. A later cron must
   // not charge again merely because the last request key was manual instead of auto.
   const latest = artwork.latestSnapshot ? await ctx.db.get(artwork.latestSnapshot) : null;
-  if (!manualKey && latest?.hash === contentHash && artwork.latestBatch) return artwork.latestBatch;
+  const sameMaterial = !manualKey && latest?.hash === contentHash && artwork.latestBatch;
+  const missingTemplate =
+    head && artwork.status === "error" && artwork.error?.includes("装饰参考图库");
+  if (sameMaterial && !missingTemplate) return sameMaterial;
   if (
     manualKey &&
     latest?.hash === contentHash &&
     latest.promptVersion === settings.promptVersion &&
-    latest.studioRuleVersion === STUDIO_RULE_VERSION &&
+    latest.studioRuleVersion === policy &&
     artwork.latestBatch
   ) {
     const batch = await ctx.db.get(artwork.latestBatch);
@@ -102,13 +111,14 @@ export async function createBatch(
   }
   const designLibrary = [];
   for (const theme of paidThemes(artwork.spec)) {
-    const available = await ctx.db
+    const all = await ctx.db
       .query("designs")
       .withIndex("by_workspace_theme_active", (q) =>
         q.eq("workspace", artwork.workspace).eq("theme", theme).eq("active", true),
       )
       .collect();
-    if (!available.length) {
+    const available = head ? all.filter((d) => !d.canvases || d.canvases.includes("square")) : all;
+    if (!available.length && !head) {
       const reason =
         "已购买" +
         THEME_NAMES[theme] +
@@ -124,24 +134,64 @@ export async function createBatch(
         name: d.name,
         hash: d.hash,
         storageId: d.storageId,
+        originalStorageId: d.originalStorageId,
+        canvases: d.canvases,
+        layout: d.layout,
+        fileName: d.fileName,
+        defaultFor: d.defaultFor,
+        width: d.width,
+        height: d.height,
       })),
     );
   }
   const imageModel = process.env.STUDIO_IMAGE_MODEL ?? DEFAULT_STUDIO_IMAGE_MODEL;
+  const geometryModel = head ? (process.env.HEAD_GEOMETRY_MODEL ?? "gpt-5.4") : undefined;
   const analysisModel = process.env.ANALYSIS_MODEL ?? "gpt-4.1-mini";
   const generationInputHash = hash({
     material: contentHash,
-    policy: STUDIO_RULE_VERSION,
+    policy,
+    geometryModel,
+    pinnedDesignIds: artwork.sampleDesignIds,
     imageModel,
     analysisModel,
     arrange: settings.arrangePrompt,
     compose: settings.composePrompt,
     designs: designLibrary
-      .map((d) => [d.theme, d.hash, d.name])
+      .map((d) => [
+        d.theme,
+        d.hash,
+        d.name,
+        d.layout ?? "original",
+        (d.defaultFor ?? []).join(","),
+        (d.canvases ?? []).join(","),
+      ])
       .sort((a, b) => a.join("/").localeCompare(b.join("/"))),
   });
+  if (sameMaterial) {
+    if (latest?.generationInputHash === generationInputHash) return sameMaterial;
+    // An unrelated catalog change must not start another paid analysis for a still-missing style.
+    const error = artwork.error ?? "";
+    for (const theme of paidThemes(artwork.spec)) {
+      if ((theme !== "garden" && theme !== "christmas") || !error.includes(THEME_NAMES[theme]))
+        continue;
+      const style = error.match(/方形款「([^」]+)」/)?.[1];
+      try {
+        chooseHeadTemplates(
+          { ...artwork.spec, decorations: ["theme: " + theme] },
+          style ? [{ theme, name: style, quote: style }] : [],
+          designLibrary,
+          style ? [style] : [],
+          artwork.sampleDesignIds,
+        );
+      } catch {
+        return sameMaterial;
+      }
+    }
+  }
   const snapshotId = await ctx.db.insert("snapshots", {
-    studioRuleVersion: STUDIO_RULE_VERSION,
+    studioRuleVersion: policy,
+    geometryModel,
+    pinnedDesignIds: artwork.sampleDesignIds,
     imageModel,
     generationInputHash,
     designLibrary,
@@ -251,6 +301,7 @@ export const upsertMessage = internalMutation({
     const order = await ctx.db.get(a.orderId);
     if (
       !order ||
+      order.origin === "studioSample" ||
       order.workspace !== a.workspace ||
       (a.provider === "gmail"
         ? !matchesRelay(gmailBinding(a.workspace), order, a)
@@ -312,6 +363,33 @@ export const finalize = internalMutation({
       if (id) batches.push(id);
     }
     return batches;
+  },
+});
+// Wake only failed, affected portraits when a studio member supplies their missing template.
+export const resumeTemplates = internalMutation({
+  args: { workspace: v.string(), theme: designTheme, cursor: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { workspace, theme, cursor }) => {
+    const page = await ctx.db
+      .query("artworks")
+      .withIndex("by_status", (q) => q.eq("workspace", workspace).eq("status", "error"))
+      .paginate({ numItems: 12, cursor: cursor ?? null });
+    for (const artwork of page.page) {
+      if (
+        artwork.spec &&
+        usesHeadPortrait(artwork.spec) &&
+        paidThemes(artwork.spec).includes(theme) &&
+        artwork.error?.includes("装饰参考图库")
+      )
+        await createBatch(ctx, artwork);
+    }
+    if (!page.isDone)
+      await ctx.scheduler.runAfter(0, internal.pipeline.resumeTemplates, {
+        workspace,
+        theme,
+        cursor: page.continueCursor,
+      });
+    return null;
   },
 });
 export const regenerate = mutation({
