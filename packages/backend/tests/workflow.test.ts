@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { convexTest } from "convex-test";
 import schema from "../convex/schema";
 import { api, internal } from "../convex/_generated/api";
-import { DEFAULT_REPLY } from "@petstudio/domain";
+import { DEFAULT_REPLY, HEAD_PORTRAIT_VERSION, LAYERED_HEAD_VERSION } from "@petstudio/domain";
 import { seal } from "../convex/vault";
 const modules = import.meta.glob("../convex/**/*.ts");
 const spec = {
@@ -760,10 +760,10 @@ describe("private studio designs and immutable composition inputs", () => {
   });
 });
 
-it(
-  "keeps the general image-edit path for 30 cm portraits with the same real design attachment in all three jobs",
+it.each([20, 30])(
+  "makes three OpenAI image edits for %i cm portraits using the frozen source and paid design",
   { timeout: 90000 },
-  async () => {
+  async (side) => {
     const f = await setup(),
       sharp = (await import("sharp")).default;
     const subject = new Uint8Array(
@@ -778,8 +778,8 @@ it(
     );
     const drawing = {
       ...spec,
-      width: 30,
-      height: 30,
+      width: side,
+      height: side,
       unit: "cm" as const,
       decorations: ["Glass Garden: Yes"],
     };
@@ -793,6 +793,7 @@ it(
       name: "Pink garden",
       bytes: template.buffer,
     });
+    await f.owner.mutation(api.designs.setDefault, { id, canvas: "square" });
     vi.stubEnv("OPENAI_API_KEY", "mock");
     const forms: FormData[] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -820,6 +821,8 @@ it(
                   exclusions: [],
                   prohibitions: [],
                   placement: [],
+                  templateRequests: [],
+                  requestedPhoto: null,
                   designSelections: [
                     { theme: "garden", designId: id, reasonZh: "粉花与暖色毛发搭配" },
                   ],
@@ -861,6 +864,21 @@ it(
     expect(done.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(id);
     expect(done.sends).toHaveLength(0);
     expect(forms).toHaveLength(3);
+    if (side === 20) {
+      expect(done.snapshot?.studioRuleVersion).toBe(HEAD_PORTRAIT_VERSION);
+      expect(done.snapshot?.headLayers).toBeUndefined();
+      expect(
+        forms
+          .map((form) => String(form.get("prompt")).match(/Only render candidate ([ABC])/)?.[1])
+          .sort(),
+      ).toEqual(["A", "B", "C"]);
+      expect(
+        forms.every((form) =>
+          String(form.get("prompt")).includes("keep the original template layout"),
+        ),
+      ).toBe(true);
+      expect(done.candidates.every((c) => c.providerId?.startsWith("mock-"))).toBe(true);
+    }
     for (const form of forms) {
       expect(form.get("background")).toBe("transparent");
       expect(form.getAll("image[]")).toHaveLength(2);
@@ -877,7 +895,7 @@ it(
 
 describe("square head portrait workflow", () => {
   it(
-    "automatically renders three distinct private portraits from one frozen photo and ornament, with no mail side effect",
+    "finishes three candidates pinned to a historical layered snapshot and preserves its mail isolation",
     { timeout: 90000 },
     async () => {
       const f = await setup(),
@@ -932,6 +950,13 @@ describe("square head portrait workflow", () => {
       const asset = before.assets[0]!,
         batchId = before.batches[0]!._id;
       expect(before.snapshot?.designLibrary?.[0]?.originalStorageId).toBeDefined();
+      // Model an in-flight snapshot created before the OpenAI head portrait migration.
+      await f.t.run((ctx) =>
+        ctx.db.patch(before.snapshot!._id, {
+          studioRuleVersion: LAYERED_HEAD_VERSION,
+          geometryModel: "gpt-5.4",
+        }),
+      );
       await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: false });
       const session = await import("../convex/providers/portraitEngine"),
         matte = await import("../convex/providers/headMatte");
@@ -1045,14 +1070,10 @@ describe("square head portrait workflow", () => {
         await expect(f.t.mutation(internal.samples.restoreStudy, study)).rejects.toThrow("已变更");
         await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: true });
         await f.owner.mutation(api.designs.setDefault, { id: uploaded.id, canvas: "square" });
-        const restored = await f.t.mutation(internal.samples.restoreStudy, study);
-        expect(await f.t.mutation(internal.samples.restoreStudy, study)).toBe(restored);
-        await f.t.action(internal.workers.arrange, { batchId: restored });
-        const revised = await f.owner.query(api.pipeline.detail, { artworkId: id });
-        expect(revised.snapshot?.sourceStudy?.assetId).toBe(asset._id);
-        expect(revised.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
-        expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
-        expect(extract).toHaveBeenCalledTimes(2);
+        await expect(f.t.mutation(internal.samples.restoreStudy, study)).rejects.toThrow("已变更");
+        expect((await f.owner.query(api.pipeline.detail, { artworkId: id })).batches).toHaveLength(
+          1,
+        );
       } finally {
         engine.mockRestore();
         extract.mockRestore();

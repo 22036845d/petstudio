@@ -1,5 +1,10 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import {
+  STUDIO_RULE_VERSION,
+  LAYERED_HEAD_VERSION,
+  HEAD_PORTRAIT_VERSION,
+} from "@petstudio/domain";
 export const spec = v.object({
   width: v.number(),
   height: v.number(),
@@ -190,7 +195,11 @@ export const snapshotFields = {
   imageModel: v.optional(v.string()),
   generationInputHash: v.optional(v.string()),
   studioRuleVersion: v.optional(
-    v.union(v.literal("white-portrait-v2"), v.literal("square-pet-head-v3")),
+    v.union(
+      v.literal(STUDIO_RULE_VERSION),
+      v.literal(LAYERED_HEAD_VERSION),
+      v.literal(HEAD_PORTRAIT_VERSION),
+    ),
   ),
   sourceStudy: v.optional(
     v.object({

@@ -10,6 +10,7 @@ import {
   DEFAULT_REPLY,
   THEME_NAMES,
   HEAD_LABELS,
+  isHeadPortraitVersion,
   photoSelectionReason,
   COMPOSE_PROMPT,
 } from "@petstudio/domain";
@@ -174,7 +175,7 @@ function WorkbenchLoaded({
     batchId && batchId !== data.artwork.latestBatch ? { batchId } : "skip",
   );
   const snapshot = batchId && batchId !== data.artwork.latestBatch ? historical : data.snapshot;
-  const head = snapshot?.studioRuleVersion === "square-pet-head-v3";
+  const head = isHeadPortraitVersion(snapshot?.studioRuleVersion);
   const primary = head ? snapshot?.arrangement?.subjects[0] : null;
   const selected = data.candidates.find((c) => c._id === data.artwork.selectedCandidate);
   const existing = selected

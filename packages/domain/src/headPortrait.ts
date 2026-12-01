@@ -8,7 +8,11 @@ import {
 } from "./studioRules";
 import type { Spec, DesignChoice } from "./index";
 
-export const HEAD_PORTRAIT_VERSION = "square-pet-head-v3" as const;
+export const LAYERED_HEAD_VERSION = "square-pet-head-v3" as const;
+export const HEAD_PORTRAIT_VERSION = "square-pet-head-openai-v4" as const;
+export function isHeadPortraitVersion(version?: string) {
+  return version === HEAD_PORTRAIT_VERSION || version === LAYERED_HEAD_VERSION;
+}
 export const CANVASES = ["square", "portrait", "landscape"] as const;
 export type CanvasFormat = (typeof CANVASES)[number];
 export type DesignLayout = "original" | "topCorners";

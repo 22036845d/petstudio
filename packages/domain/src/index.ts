@@ -11,6 +11,7 @@ import {
   THEMES,
 } from "./studioRules";
 export * from "./studioRules";
+import { HEAD_PORTRAIT_PROMPT, HEAD_LABELS } from "./headPortrait";
 export * from "./headPortrait";
 
 export const DEFAULT_REPLY =
@@ -331,6 +332,7 @@ export function compositionPrompt(
   layout: keyof typeof LAYOUTS,
   rules: string,
   legacy = false,
+  headPortrait = false,
 ): string {
   const drawingData = {
     subjects: arranged.subjects.map((s) => ({
@@ -342,6 +344,30 @@ export function compositionPrompt(
     prohibitions: arranged.prohibitions.map(drawingText),
     placement: arranged.placement.map(drawingText),
   };
+  if (headPortrait) {
+    const framing = {
+      A: "Center the head. Aim for the visible head and ears to span about 72% of the canvas width.",
+      B: "Crop closer for eye contact. Aim for the head and ears to span about 84% of the width, with both ear tips inside the frame.",
+      C: "Give the head more breathing room. Aim for about 62% of the width, with more visible upper chest and white space on both sides.",
+    };
+    return [
+      HEAD_PORTRAIT_PROMPT,
+      "Render exactly one finished photograph-based square portrait for this request. No lettering, labels, borders or triptych.",
+      "The first input is the primary customer photo. Match its actual anatomy, age, fur, eye shape, eye direction, ear posture and expression, including asymmetries. Retain evidenced worn accessories. Do not smooth the face or add anatomy beyond the source.",
+      "Remove the photographed surroundings. Leave unoccupied pixels transparent for export on pure white. No shadows outside the subject, floor, colour wash or props.",
+      "If a purchased design is supplied, treat it as a strict visual template. Retain its motifs, colours, density and proportions. Preserve the original floral layout; place separately anchored top-corner designs at those corners. Keep the face visible.",
+      "Use customer-specified pose and framing first. Treat drawing data as descriptive and keep the paid count and purchased decorations fixed.",
+      rules && rules !== WHITE_RULES && rules !== LEGACY_COMPOSE_PROMPT ? drawingText(rules) : "",
+      "Paid specifications: " + canonical(spec),
+      "Drawing data: " + canonical(drawingData),
+      arranged.designSelections?.length
+        ? "Use only the supplied purchased ornament references."
+        : "Plain order: omit all ornaments.",
+      "Only render candidate " + layout + " (" + HEAD_LABELS[layout] + "). " + framing[layout],
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   if (legacy)
     return [
       LEGACY_COMPOSE_PROMPT,

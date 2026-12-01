@@ -1,3 +1,4 @@
+import { LAYERED_HEAD_VERSION } from "@petstudio/domain";
 import { v } from "convex/values";
 import { verifyDesignChoices } from "@petstudio/domain";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
@@ -38,7 +39,7 @@ export const arranged = internalMutation({
       }
     }
     if (
-      snapshot.studioRuleVersion === "square-pet-head-v3" &&
+      snapshot.studioRuleVersion === LAYERED_HEAD_VERSION &&
       (!layers ||
         result.subjects[0]?.primaryAssetId !== layers.mainAssetId ||
         !snapshot.assetIds.includes(layers.mainAssetId))

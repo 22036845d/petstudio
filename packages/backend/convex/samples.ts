@@ -4,7 +4,7 @@ import { createBatch } from "./pipeline";
 import { member, fail } from "./access";
 import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
 import { headGeometry } from "./schema";
-import { hash, THEME_NAMES, geometrySchema, HEAD_PORTRAIT_VERSION } from "@petstudio/domain";
+import { hash, THEME_NAMES, geometrySchema, LAYERED_HEAD_VERSION } from "@petstudio/domain";
 export const register = internalMutation({
   args: {
     title: v.string(),
@@ -159,7 +159,7 @@ export const restoreStudy = internalMutation({
     if (
       !base ||
       !base.arrangement ||
-      base.studioRuleVersion !== HEAD_PORTRAIT_VERSION ||
+      base.studioRuleVersion !== LAYERED_HEAD_VERSION ||
       !assetId ||
       !base.assetIds.includes(assetId) ||
       !source ||
@@ -207,22 +207,6 @@ export const restoreStudy = internalMutation({
       .withIndex("by_request", (q) => q.eq("artworkId", art._id).eq("requestKey", "manual:" + key))
       .unique();
     if (existing) return existing._id;
-    if (art.latestBatch !== prior._id) fail("STALE_STUDY", "画作已有更新的批次。");
-    const next = await createBatch(ctx, art, undefined, key),
-      batch = next ? await ctx.db.get(next) : null;
-    const snap = batch ? await ctx.db.get(batch.snapshotId) : null;
-    if (!batch || !snap || snap.generationInputHash !== base.generationInputHash)
-      fail("STALE_STUDY", "当前资料或工作室模板已变更，请使用正常生成流程。");
-    await ctx.db.patch(snap._id, {
-      sourceStudy: {
-        keepOutline: a.keepOutline,
-        priorBatchId: prior._id,
-        assetId: source._id,
-        sourceHash: source.hash,
-        model: a.model,
-        geometry: g,
-      },
-    });
-    return batch._id;
+    fail("STALE_STUDY", "构图规则已变更，请使用正常生成流程创建 OpenAI 构图。");
   },
 });

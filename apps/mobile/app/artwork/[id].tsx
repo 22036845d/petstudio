@@ -1,4 +1,9 @@
-import { THEME_NAMES, HEAD_LABELS, photoSelectionReason } from "@petstudio/domain";
+import {
+  THEME_NAMES,
+  HEAD_LABELS,
+  isHeadPortraitVersion,
+  photoSelectionReason,
+} from "@petstudio/domain";
 import { useRef, useState } from "react";
 import { ScrollView, Text, TextInput, View, Modal, Pressable } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -57,7 +62,7 @@ function Editor({
           <View style={s.row}>
             <Text style={s.subtitle}>候选 {c.label}</Text>
             <Text style={s.meta}>
-              {data.snapshot?.studioRuleVersion === "square-pet-head-v3"
+              {isHeadPortraitVersion(data.snapshot?.studioRuleVersion)
                 ? HEAD_LABELS[c.label]
                 : c.label === "A"
                   ? "平衡"
@@ -176,8 +181,8 @@ function Editor({
         <Text style={s.body}>
           {data.snapshot?.arrangement?.summaryZh ?? data.artwork.error ?? "正在自动整理…"}
         </Text>
-        {data.snapshot?.studioRuleVersion === "square-pet-head-v3" &&
-          data.snapshot.arrangement?.subjects[0] && (
+        {isHeadPortraitVersion(data.snapshot?.studioRuleVersion) &&
+          data.snapshot?.arrangement?.subjects[0] && (
             <View>
               <Text style={s.meta}>
                 本批主照片 ·{" "}

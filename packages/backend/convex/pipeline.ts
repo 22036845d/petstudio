@@ -145,12 +145,10 @@ export async function createBatch(
     );
   }
   const imageModel = process.env.STUDIO_IMAGE_MODEL ?? DEFAULT_STUDIO_IMAGE_MODEL;
-  const geometryModel = head ? (process.env.HEAD_GEOMETRY_MODEL ?? "gpt-5.4") : undefined;
   const analysisModel = process.env.ANALYSIS_MODEL ?? "gpt-4.1-mini";
   const generationInputHash = hash({
     material: contentHash,
     policy,
-    geometryModel,
     pinnedDesignIds: artwork.sampleDesignIds,
     imageModel,
     analysisModel,
@@ -190,7 +188,6 @@ export async function createBatch(
   }
   const snapshotId = await ctx.db.insert("snapshots", {
     studioRuleVersion: policy,
-    geometryModel,
     pinnedDesignIds: artwork.sampleDesignIds,
     imageModel,
     generationInputHash,

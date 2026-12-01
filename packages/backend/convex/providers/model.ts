@@ -13,6 +13,7 @@ import {
   paidThemes,
   isSmallSolo,
   type DesignTheme,
+  type DesignLayout,
   verifyArrangement,
   verifyDesignChoices,
   canonical,
@@ -28,7 +29,7 @@ import {
   type Reference,
 } from "./portraitImages";
 export type { Reference } from "./portraitImages";
-export type DesignReference = Reference & { theme: DesignTheme };
+export type DesignReference = Reference & { theme: DesignTheme; layout?: DesignLayout };
 
 function key() {
   const k = process.env.OPENAI_API_KEY;
@@ -140,7 +141,7 @@ export async function analyze(input: {
     messages: [
       {
         role: "system",
-        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${head ? "\n" + HEAD_PORTRAIT_PROMPT + "\nFor photoUse, inspect EVERY numbered photo. Label each PHOTO_N as belonging to this exact pet/painting or excluded, with an evidence-based Chinese reason. A verification-only view of the same pet belongs. Use the requested numbered photo when the customer explicitly says first/second, and respect visible requested accessories. The actual compositor uses original source pixels. Choose exactly one primaryAssetId for the one pet from the pictures of this artwork. Prefer a customer-designated photo/pose/framing before the studio default. requestedPhoto is null unless a particular source photo was requested; cite its literal identifier and verbatim quote. The numbered PHOTO labels correspond to the supplied asset IDs. Other photos verify identity only. For each PURCHASED theme, extract a templateRequests entry ONLY if an actual particular style name, file or design number was explicitly requested. Include its literal name/number and verbatim evidence. A festive gift, general preference or theme name by itself is not a style choice. Return an empty list if unspecified; the program applies the stored default. Do not pick a template by colour. Never claim an order note comes from a source message; use order-note as its source ID when needed." : input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
+        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${head ? "\n" + HEAD_PORTRAIT_PROMPT + "\nFor photoUse, inspect EVERY numbered photo. Label each PHOTO_N as belonging to this exact pet/painting or excluded, with an evidence-based Chinese reason. A verification-only view of the same pet belongs. Use the requested numbered photo when the customer explicitly says first/second, and respect visible requested accessories. The primary photo determines the visible pose and facial features for every candidate. Choose exactly one primaryAssetId for the one pet from the pictures of this artwork. Prefer a customer-designated photo/pose/framing before the studio default. requestedPhoto is null unless a particular source photo was requested; cite its literal identifier and verbatim quote. The numbered PHOTO labels correspond to the supplied asset IDs. Other photos verify identity only. For each PURCHASED theme, extract a templateRequests entry ONLY if an actual particular style name, file or design number was explicitly requested. Include its literal name/number and verbatim evidence. A festive gift, general preference or theme name by itself is not a style choice. Return an empty list if unspecified; the program applies the stored default. Do not pick a template by colour. Never claim an order note comes from a source message; use order-note as its source ID when needed." : input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
       },
       {
         role: "user",
@@ -348,6 +349,11 @@ export async function editImage(input: {
         d.theme +
         " DESIGN " +
         d.id +
+        (d.layout === "topCorners"
+          ? "; anchor the two groups separately at the upper corners, keep proportions and top ornaments"
+          : d.layout === "original"
+            ? "; keep the original template layout and negative space"
+            : "") +
         "; match its motifs and palette; ignore any scenery, paper, subjects or words in the sample",
     );
   }
