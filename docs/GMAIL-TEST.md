@@ -1,6 +1,6 @@
 # Running the Gmail test workflow
 
-The temporary Gmail integration reads a single known message in a dedicated `gmail-test` workspace. The operator first checks the original Outlook sender against the Shopify customer and verifies the store, order ID and display number. The copied mail contains the drawing request and reference photos. Its envelope points from the operator's test sender to the designated Gmail mailbox. The signed-in operator can select and send a candidate back to that test sender.
+The temporary Gmail integration reads explicitly registered messages in a dedicated `gmail-test` workspace. The operator first checks the original Outlook sender against the Shopify customer and verifies the store, order ID and display number. The copied mail contains the drawing request and reference photos. Its envelope points from the operator's test sender to the designated Gmail mailbox. The signed-in operator can select and send a candidate back to that test sender.
 
 ## Private credentials
 
@@ -40,3 +40,13 @@ The deployment owner can also verify a Gmail message exported as EML without wai
 Select a finished image, edit the reply, check the on-screen test recipient, and click **发送**. The server rereads the registered source and sends one MIME message with the exact text, selected JPEG, In-Reply-To and References. An SMTP acceptance is displayed as submitted. Reconciliation finds the deterministic Message-ID in Gmail's Sent folder and compares the source, recipient, text and attachment bytes before marking it confirmed. An ambiguous timeout does not trigger a second send. [Gmail IMAP and SMTP](https://developers.google.com/workspace/gmail/imap/imap-smtp)
 
 For a cloud deployment, set `GMAIL_TEST_BINDING`, `GMAIL_APP_PASSWORD` and the OpenAI/Shopify variables on that Convex deployment. The normal Outlook workspace still uses Microsoft Graph and its separate delegated grant. Keep public demos and live mailbox connections in separate workspaces.
+
+## Multiple private trials
+
+Keep the original mailbox and store binding. The optional server variable `GMAIL_TEST_REPLAYS` is a JSON array of up to 20 records. Each contains only `orderGid`, `number`, `rfcMessageId`, `subject` and `originalOutlookId`. Each trial has its own Shopify order and Message-ID. Its inbound sender, recipient and reply destination are the configured Gmail mailbox. Additional addresses and duplicate keys are rejected. This lets operators send themselves real test emails with original drawing instructions and reference photos, then try the explicit Send flow without contacting a customer. Keep customer photos, order identifiers and real manifests outside Git.
+
+`gmailTest:syncOne` imports one registered message. The normal Sync button runs all registered sources. A receipt marks completion only after every attachment is processed. On a repeated sync the backend finalizes the stored order against its existing input hash. Separate Gmail threads preserve distinct replies even if the customer bought several paintings.
+
+For a historical trial, copy only the first photo-request response and the material relevant at that point. Verify the Shopify order, customer sender and order number before issuing a self-addressed Gmail copy. A later real-world approval has no effect on the trial. On explicit Send, the application replies to that registered Gmail copy in its existing thread. A later production reply to the customer's Outlook thread requires the separate Microsoft connection.
+
+For private trial quality checks, a deployment owner can replay a completed source study against the same primary-photo digest and evidence. An optional source-coordinate outline can remove residual background from the automatic matte. The server checks the registered Gmail thread, frozen input and measurement, and preserves any existing operator selection or send intent. The correction creates a separate batch and retains the previous candidates.

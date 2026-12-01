@@ -119,3 +119,27 @@ describe("source-layer portrait compositor", () => {
     await expect(templateLayer(src, "topCorners", 100)).rejects.toThrow("中缝");
   });
 });
+
+it("trims only the localized overlap and preserves the ear on the same side", async () => {
+  const { confineTrim } = await import("../convex/providers/headMatte");
+  const original = Buffer.alloc(80 * 80, 255),
+    trimmed = Buffer.alloc(80 * 80, 0);
+  await confineTrim(
+    trimmed,
+    original,
+    80,
+    80,
+    [
+      [
+        { x: 0, y: 58 },
+        { x: 30, y: 58 },
+        { x: 30, y: 79 },
+        { x: 0, y: 79 },
+      ],
+    ],
+    2,
+  );
+  expect(trimmed[15 * 80 + 10]).toBe(255);
+  expect(trimmed[69 * 80 + 15]).toBe(0);
+  expect(trimmed[71 * 80 + 64]).toBe(255);
+});

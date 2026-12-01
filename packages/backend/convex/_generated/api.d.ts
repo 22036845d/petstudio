@@ -40,6 +40,7 @@ import type * as providers_portraitImages from "../providers/portraitImages.js";
 import type * as providers_shopify from "../providers/shopify.js";
 import type * as providers_shopifyAuth from "../providers/shopifyAuth.js";
 import type * as providers_sourceImage from "../providers/sourceImage.js";
+import type * as relayReceipts from "../relayReceipts.js";
 import type * as samples from "../samples.js";
 import type * as settings from "../settings.js";
 import type * as sync from "../sync.js";
@@ -86,6 +87,7 @@ declare const fullApi: ApiFromModules<{
   "providers/shopify": typeof providers_shopify;
   "providers/shopifyAuth": typeof providers_shopifyAuth;
   "providers/sourceImage": typeof providers_sourceImage;
+  relayReceipts: typeof relayReceipts;
   samples: typeof samples;
   settings: typeof settings;
   sync: typeof sync;

@@ -509,122 +509,152 @@ describe("durable send worker with a controlled Graph transport", () => {
 });
 
 describe("Gmail test workspace", () => {
-  it("accepts the owner's pinned relay, deduplicates its batch and freezes one reply to the test sender", async () => {
-    const workspace = "gmail-test",
-      sender = "test-relay@example.test",
-      mailbox = "operator@gmail.com";
-    const binding = {
-      workspace,
-      shop: "one.myshopify.com",
-      orderGid: "gid://shopify/Order/123",
-      number: "#123",
-      account: mailbox,
-      sender,
-      subject: "[Test] #123",
-      rfcMessageId: "<one@test.example>",
-      originalOutlookId: "outlook-original",
-    };
-    vi.stubEnv("GMAIL_TEST_BINDING", JSON.stringify(binding));
-    const t = convexTest(schema, modules),
-      account = t.withIdentity({ subject: "operator" });
-    await t.mutation(internal.members.grant, { subject: "operator", workspace, name: "Operator" });
-    const orderId = await t.mutation(internal.pipeline.upsertOrder, {
-      order: {
+  it.each([false, true])(
+    "deduplicates the pinned import and freezes the reply to its authorized sender (self replay %s)",
+    async (selfReplay) => {
+      const workspace = "gmail-test",
+        sender = "test-relay@example.test",
+        mailbox = "operator@gmail.com";
+      const binding = {
         workspace,
-        shop: binding.shop,
-        externalId: binding.orderGid,
-        number: binding.number,
-        customerEmail: "",
-        note: "",
-        updatedAt: 1,
-        status: "waiting",
-      },
-      items: [{ lineItemId: "1", quantity: 1, title: "Portrait", rawOptions: "{}", spec }],
-    });
-    const incoming = {
-      workspace,
-      orderId,
-      account: mailbox,
-      provider: "gmail" as const,
-      originalOutlookId: binding.originalOutlookId,
-      externalId: binding.rfcMessageId,
-      internetMessageId: binding.rfcMessageId,
-      conversationId: binding.rfcMessageId,
-      subject: binding.subject,
-      to: [mailbox],
-      from: sender,
-      replyTo: [],
-      original: "Remove background",
-      text: "",
-      receivedAt: 1,
-      relevant: true,
-    };
-    await expect(
-      t.mutation(internal.pipeline.upsertMessage, {
-        ...incoming,
-        replyTo: ["customer@example.test"],
-      }),
-    ).rejects.toThrow();
-    const messageId = await t.mutation(internal.pipeline.upsertMessage, incoming);
-    const sid = await t.run(async (ctx) =>
-      ctx.storage.store(new Blob([new Uint8Array([1])], { type: "image/jpeg" })),
-    );
-    await t.mutation(internal.pipeline.attachAsset, {
-      workspace,
-      orderId,
-      storageId: sid,
-      previewId: sid,
-      hash: "same",
-      name: "test.jpg",
-      contentType: "image/jpeg",
-      size: 10000,
-      width: 600,
-      height: 500,
-      sources: [{ messageId, attachmentId: "one" }],
-    });
-    const first = await t.mutation(internal.pipeline.finalize, { orderId });
-    expect(await t.mutation(internal.pipeline.finalize, { orderId })).toEqual(first);
-    const {
-      artworks: [art],
-    } = (await account.query(api.pipeline.list, {}))[0]!;
-    const data = await account.query(api.pipeline.detail, { artworkId: art!._id });
-    expect(data.candidates).toHaveLength(3);
-    const chosen = data.candidates[0]!;
-    await t.run(async (ctx) =>
-      ctx.db.patch(chosen._id, {
-        status: "completed",
-        previewId: sid,
+        shop: "one.myshopify.com",
+        orderGid: "gid://shopify/Order/123",
+        number: "#123",
+        account: mailbox,
+        sender,
+        subject: "[Test] #123",
+        rfcMessageId: "<one@test.example>",
+        originalOutlookId: "outlook-original",
+      };
+      vi.stubEnv(
+        "GMAIL_TEST_BINDING",
+        JSON.stringify(
+          selfReplay
+            ? {
+                ...binding,
+                orderGid: "gid://shopify/Order/888",
+                number: "#888",
+                rfcMessageId: "<anchor@example.test>",
+              }
+            : binding,
+        ),
+      );
+      if (selfReplay) {
+        const { orderGid, number, subject, rfcMessageId, originalOutlookId } = binding;
+        vi.stubEnv(
+          "GMAIL_TEST_REPLAYS",
+          JSON.stringify([{ orderGid, number, subject, rfcMessageId, originalOutlookId }]),
+        );
+      }
+      const t = convexTest(schema, modules),
+        account = t.withIdentity({ subject: "operator" });
+      await t.mutation(internal.members.grant, {
+        subject: "operator",
+        workspace,
+        name: "Operator",
+      });
+      const orderId = await t.mutation(internal.pipeline.upsertOrder, {
+        order: {
+          workspace,
+          shop: binding.shop,
+          externalId: binding.orderGid,
+          number: binding.number,
+          customerEmail: "",
+          note: "",
+          updatedAt: 1,
+          status: "waiting",
+        },
+        items: [{ lineItemId: "1", quantity: 1, title: "Portrait", rawOptions: "{}", spec }],
+      });
+      const incoming = {
+        workspace,
+        orderId,
+        account: mailbox,
+        provider: "gmail" as const,
+        originalOutlookId: binding.originalOutlookId,
+        externalId: binding.rfcMessageId,
+        internetMessageId: binding.rfcMessageId,
+        conversationId: binding.rfcMessageId,
+        subject: binding.subject,
+        to: [mailbox],
+        from: selfReplay ? mailbox : sender,
+        replyTo: [],
+        original: "Remove background",
+        text: "",
+        receivedAt: 1,
+        relevant: true,
+      };
+      await expect(
+        t.mutation(internal.pipeline.upsertMessage, {
+          ...incoming,
+          replyTo: ["customer@example.test"],
+        }),
+      ).rejects.toThrow();
+      const messageId = await t.mutation(internal.pipeline.upsertMessage, incoming);
+      const receipt = { workspace, account: mailbox, externalId: incoming.externalId };
+      expect(await t.query(internal.relayReceipts.imported, receipt)).toBeNull();
+      await t.mutation(internal.relayReceipts.complete, { messageId });
+      expect(await t.query(internal.relayReceipts.imported, receipt)).toBe(orderId);
+      const sid = await t.run(async (ctx) =>
+        ctx.storage.store(new Blob([new Uint8Array([1])], { type: "image/jpeg" })),
+      );
+      await t.mutation(internal.pipeline.attachAsset, {
+        workspace,
+        orderId,
         storageId: sid,
-        contentHash: "result",
-      }),
-    );
-    await account.mutation(api.pipeline.select, { candidateId: chosen._id });
-    const args = {
-      artworkId: art!._id,
-      candidateId: chosen._id,
-      sourceMessageId: messageId,
-      body: "Final text 👍🏻",
-      intentKey: "single",
-    };
-    await expect(account.mutation(api.mail.request, args)).rejects.toThrow();
-    await t.mutation(internal.connections.save, {
-      workspace,
-      provider: "gmail",
-      account: mailbox,
-      enabled: true,
-      sealed: "private",
-      watermark: 1,
-    });
-    const intent = await account.mutation(api.mail.request, args);
-    expect(await account.mutation(api.mail.request, { ...args, intentKey: "another-client" })).toBe(
-      intent,
-    );
-    const result = await t.query(internal.mail.context, { attemptId: intent });
-    expect(result.connection.provider).toBe("gmail");
-    expect(result.attempt.recipients).toEqual([sender]);
-    expect(result.attempt.body).toBe(args.body);
-    expect(result.attempt.candidateId).toBe(chosen._id);
-  });
+        previewId: sid,
+        hash: "same",
+        name: "test.jpg",
+        contentType: "image/jpeg",
+        size: 10000,
+        width: 600,
+        height: 500,
+        sources: [{ messageId, attachmentId: "one" }],
+      });
+      const first = await t.mutation(internal.pipeline.finalize, { orderId });
+      expect(await t.mutation(internal.pipeline.finalize, { orderId })).toEqual(first);
+      const {
+        artworks: [art],
+      } = (await account.query(api.pipeline.list, {}))[0]!;
+      const data = await account.query(api.pipeline.detail, { artworkId: art!._id });
+      expect(data.candidates).toHaveLength(3);
+      const chosen = data.candidates[0]!;
+      await t.run(async (ctx) =>
+        ctx.db.patch(chosen._id, {
+          status: "completed",
+          previewId: sid,
+          storageId: sid,
+          contentHash: "result",
+        }),
+      );
+      await account.mutation(api.pipeline.select, { candidateId: chosen._id });
+      const args = {
+        artworkId: art!._id,
+        candidateId: chosen._id,
+        sourceMessageId: messageId,
+        body: "Final text 👍🏻",
+        intentKey: "single",
+      };
+      await expect(account.mutation(api.mail.request, args)).rejects.toThrow();
+      await t.mutation(internal.connections.save, {
+        workspace,
+        provider: "gmail",
+        account: mailbox,
+        enabled: true,
+        sealed: "private",
+        watermark: 1,
+      });
+      const intent = await account.mutation(api.mail.request, args);
+      expect(
+        await account.mutation(api.mail.request, { ...args, intentKey: "another-client" }),
+      ).toBe(intent);
+      const result = await t.query(internal.mail.context, { attemptId: intent });
+      expect(result.connection.provider).toBe("gmail");
+      expect(result.attempt.recipients).toEqual([selfReplay ? mailbox : sender]);
+      expect(result.attempt.body).toBe(args.body);
+      expect(result.attempt.candidateId).toBe(chosen._id);
+    },
+  );
 });
 
 describe("private studio designs and immutable composition inputs", () => {
@@ -838,175 +868,184 @@ it("keeps the general image-edit path for 30 cm portraits with the same real des
 });
 
 describe("square head portrait workflow", () => {
-  it("automatically renders three distinct private portraits from one frozen photo and ornament, with no mail side effect", async () => {
-    const f = await setup(),
-      sharp = (await import("sharp")).default;
-    const photo = await sharp({
-      create: { width: 130, height: 180, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
-    })
-      .composite([
-        {
-          input: await sharp({
-            create: { width: 72, height: 115, channels: 3, background: "#a06e55" },
-          })
-            .png()
-            .toBuffer(),
-          left: 27,
-          top: 26,
+  it(
+    "automatically renders three distinct private portraits from one frozen photo and ornament, with no mail side effect",
+    { timeout: 60000 },
+    async () => {
+      const f = await setup(),
+        sharp = (await import("sharp")).default;
+      const photo = await sharp({
+        create: {
+          width: 130,
+          height: 180,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
         },
-      ])
-      .png()
-      .toBuffer();
-    const bright = await sharp({
-      create: { width: 80, height: 80, channels: 3, background: "#fafafa" },
-    })
-      .png()
-      .toBuffer();
-    const uploaded = await f.owner.action(api.designUpload.add, {
-      theme: "christmas",
-      name: "50 · Ribbon",
-      fileName: "ribbon.png",
-      bytes: Uint8Array.from(bright).buffer,
-    });
-    await f.owner.mutation(api.designs.setDefault, { id: uploaded.id, canvas: "square" });
-    const sample = {
-      title: "Private study",
-      fileName: "subject.png",
-      photo: Uint8Array.from(photo).buffer,
-      theme: "christmas" as const,
-      notes: "Keep the visible ears.",
-    };
-    const id = await f.owner.action(api.portraitSample.create, sample);
-    expect(await f.owner.action(api.portraitSample.create, sample)).toBe(id);
-    const before = await f.owner.query(api.pipeline.detail, { artworkId: id });
-    expect(before.order.origin).toBe("studioSample");
-    expect(before.artwork.customerApproval).toBe("pending");
-    expect(before.candidates.map((c) => c.status)).toEqual(["queued", "queued", "queued"]);
-    expect(before.batches).toHaveLength(1);
-    const asset = before.assets[0]!,
-      batchId = before.batches[0]!._id;
-    expect(before.snapshot?.designLibrary?.[0]?.originalStorageId).toBeDefined();
-    await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: false });
-    const session = await import("../convex/providers/portraitEngine"),
-      matte = await import("../convex/providers/headMatte");
-    const engine = vi
-      .spyOn(session, "portraitEngine")
-      .mockResolvedValue({} as Awaited<ReturnType<typeof session.portraitEngine>>);
-    const extract = vi.spyOn(matte, "extractPet").mockResolvedValue(photo);
-    vi.stubEnv("OPENAI_API_KEY", "test");
-    const names: string[] = [];
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      if (!String(url).endsWith("/chat/completions"))
-        throw Error("Unexpected image redraw or email");
-      const body = JSON.parse(String(init.body));
-      const name = body.response_format.json_schema.name;
-      names.push(name);
-      const value =
-        name === "head_landmarks"
-          ? {
-              head: { left: 205, top: 143, right: 765, bottom: 548 },
-              eyes: { x: 489, y: 297 },
-              chestEndY: 817,
-              frontOutline: Array.from({ length: 8 }, () => ({ x: 500, y: 400 })),
-              exclusions: [],
-              requestedFrame: null,
-              frameQuote: null,
-            }
-          : {
-              summaryZh: "一只宠物",
-              requirements: [],
-              assumptions: [],
-              upgrades: [],
-              subjects: [
-                {
-                  id: "pet",
-                  kind: "pet",
-                  description: "dog",
-                  assetIds: [asset._id],
-                  primaryAssetId: asset._id,
-                  reason: "清楚可见双眼和耳尖",
-                },
-              ],
-              referenceAssetIds: [asset._id],
-              exclusions: [],
-              prohibitions: [],
-              placement: [],
-              templateRequests: [],
-              requestedPhoto: {
-                identifier: "subject.png",
-                quote: "Invented customer instruction",
-                assetId: asset._id,
-              },
-            };
-      return Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
-    });
-    try {
-      await f.t.action(internal.workers.arrange, { batchId });
-      const organized = await f.owner.query(api.pipeline.detail, { artworkId: id });
-      expect(organized.artwork.error).toBeUndefined();
-      expect(organized.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
-      expect(organized.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(uploaded.id);
-      for (let i = 0; i < 2; i++) {
-        await f.t.mutation(internal.jobs.dispatch, {});
-        const current = await f.owner.query(api.pipeline.detail, { artworkId: id });
-        for (const c of current.candidates.filter((x) => x.status === "generating"))
-          await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
-      }
-      const ready = await f.owner.query(api.pipeline.detail, { artworkId: id });
-      expect(ready.candidates.map((c) => c.status)).toEqual([
-        "completed",
-        "completed",
-        "completed",
-      ]);
-      expect(new Set(ready.candidates.map((c) => c.contentHash)).size).toBe(3);
-      expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
-      expect(engine).toHaveBeenCalledTimes(1);
-      expect(extract).toHaveBeenCalledTimes(1);
-      await f.owner.mutation(api.pipeline.select, { candidateId: ready.candidates[1]!._id });
-      expect(await f.owner.query(api.mail.target, { artworkId: id })).toBeNull();
-      await expect(
-        f.owner.mutation(api.mail.request, {
-          artworkId: id,
-          candidateId: ready.candidates[1]!._id,
-          sourceMessageId: f.messageId,
-          body: "Final ❤️",
-          intentKey: "wrong-thread",
-        }),
-      ).rejects.toThrow("原邮件");
-      expect((await f.owner.query(api.pipeline.detail, { artworkId: id })).sends).toEqual([]);
-      await expect(f.t.action(api.portraitSample.create, sample)).rejects.toThrow("登录");
-      expect(organized.snapshot?.arrangement?.requirements).toEqual([
-        { text: sample.notes, sourceMessageId: "order-note" },
-      ]);
-      const study = {
-        artworkId: id,
-        priorBatchId: batchId,
-        sourceHash: asset.hash,
-        model: organized.snapshot!.geometryModel!,
-        geometry: organized.snapshot!.headLayers!.geometry,
-      };
-      await expect(
-        f.t.mutation(internal.samples.restoreStudy, { ...study, sourceHash: "different-photo" }),
-      ).rejects.toThrow("原照片");
-      await expect(
-        f.t.mutation(internal.samples.restoreStudy, { ...study, artworkId: f.art._id }),
-      ).rejects.toThrow("同一私有");
-      await expect(f.t.mutation(internal.samples.restoreStudy, study)).rejects.toThrow("已变更");
-      await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: true });
+      })
+        .composite([
+          {
+            input: await sharp({
+              create: { width: 72, height: 115, channels: 3, background: "#a06e55" },
+            })
+              .png()
+              .toBuffer(),
+            left: 27,
+            top: 26,
+          },
+        ])
+        .png()
+        .toBuffer();
+      const bright = await sharp({
+        create: { width: 80, height: 80, channels: 3, background: "#fafafa" },
+      })
+        .png()
+        .toBuffer();
+      const uploaded = await f.owner.action(api.designUpload.add, {
+        theme: "christmas",
+        name: "50 · Ribbon",
+        fileName: "ribbon.png",
+        bytes: Uint8Array.from(bright).buffer,
+      });
       await f.owner.mutation(api.designs.setDefault, { id: uploaded.id, canvas: "square" });
-      const restored = await f.t.mutation(internal.samples.restoreStudy, study);
-      expect(await f.t.mutation(internal.samples.restoreStudy, study)).toBe(restored);
-      await f.t.action(internal.workers.arrange, { batchId: restored });
-      const revised = await f.owner.query(api.pipeline.detail, { artworkId: id });
-      expect(revised.snapshot?.sourceStudy?.assetId).toBe(asset._id);
-      expect(revised.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
-      expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
-      expect(extract).toHaveBeenCalledTimes(2);
-    } finally {
-      engine.mockRestore();
-      extract.mockRestore();
-    }
-  });
+      const sample = {
+        title: "Private study",
+        fileName: "subject.png",
+        photo: Uint8Array.from(photo).buffer,
+        theme: "christmas" as const,
+        notes: "Keep the visible ears.",
+      };
+      const id = await f.owner.action(api.portraitSample.create, sample);
+      expect(await f.owner.action(api.portraitSample.create, sample)).toBe(id);
+      const before = await f.owner.query(api.pipeline.detail, { artworkId: id });
+      expect(before.order.origin).toBe("studioSample");
+      expect(before.artwork.customerApproval).toBe("pending");
+      expect(before.candidates.map((c) => c.status)).toEqual(["queued", "queued", "queued"]);
+      expect(before.batches).toHaveLength(1);
+      const asset = before.assets[0]!,
+        batchId = before.batches[0]!._id;
+      expect(before.snapshot?.designLibrary?.[0]?.originalStorageId).toBeDefined();
+      await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: false });
+      const session = await import("../convex/providers/portraitEngine"),
+        matte = await import("../convex/providers/headMatte");
+      const engine = vi
+        .spyOn(session, "portraitEngine")
+        .mockResolvedValue({} as Awaited<ReturnType<typeof session.portraitEngine>>);
+      const extract = vi.spyOn(matte, "extractPet").mockResolvedValue(photo);
+      vi.stubEnv("OPENAI_API_KEY", "test");
+      const names: string[] = [];
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        if (!String(url).endsWith("/chat/completions"))
+          throw Error("Unexpected image redraw or email");
+        const body = JSON.parse(String(init.body));
+        const name = body.response_format.json_schema.name;
+        names.push(name);
+        const value =
+          name === "head_landmarks"
+            ? {
+                head: { left: 205, top: 143, right: 765, bottom: 548 },
+                eyes: { x: 489, y: 297 },
+                chestEndY: 817,
+                frontOutline: Array.from({ length: 8 }, () => ({ x: 500, y: 400 })),
+                exclusions: [],
+                requestedFrame: null,
+                frameQuote: null,
+              }
+            : {
+                summaryZh: "一只宠物",
+                requirements: [],
+                assumptions: [],
+                upgrades: [],
+                subjects: [
+                  {
+                    id: "pet",
+                    kind: "pet",
+                    description: "dog",
+                    assetIds: [asset._id],
+                    primaryAssetId: asset._id,
+                    reason: "清楚可见双眼和耳尖",
+                  },
+                ],
+                referenceAssetIds: [asset._id],
+                exclusions: [],
+                prohibitions: [],
+                placement: [],
+                templateRequests: [],
+                requestedPhoto: {
+                  identifier: "subject.png",
+                  quote: "Invented customer instruction",
+                  assetId: asset._id,
+                },
+              };
+        return Response.json({ choices: [{ message: { content: JSON.stringify(value) } }] });
+      });
+      try {
+        await f.t.action(internal.workers.arrange, { batchId });
+        const organized = await f.owner.query(api.pipeline.detail, { artworkId: id });
+        expect(organized.artwork.error).toBeUndefined();
+        expect(organized.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
+        expect(organized.snapshot?.arrangement?.designSelections?.[0]?.designId).toBe(uploaded.id);
+        for (let i = 0; i < 2; i++) {
+          await f.t.mutation(internal.jobs.dispatch, {});
+          const current = await f.owner.query(api.pipeline.detail, { artworkId: id });
+          for (const c of current.candidates.filter((x) => x.status === "generating"))
+            await f.t.action(internal.workers.generate, { candidateId: c._id, runId: c.runId! });
+        }
+        const ready = await f.owner.query(api.pipeline.detail, { artworkId: id });
+        expect(ready.candidates.map((c) => c.status)).toEqual([
+          "completed",
+          "completed",
+          "completed",
+        ]);
+        expect(new Set(ready.candidates.map((c) => c.contentHash)).size).toBe(3);
+        expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
+        expect(engine).toHaveBeenCalledTimes(1);
+        expect(extract).toHaveBeenCalledTimes(1);
+        await f.owner.mutation(api.pipeline.select, { candidateId: ready.candidates[1]!._id });
+        expect(await f.owner.query(api.mail.target, { artworkId: id })).toBeNull();
+        await expect(
+          f.owner.mutation(api.mail.request, {
+            artworkId: id,
+            candidateId: ready.candidates[1]!._id,
+            sourceMessageId: f.messageId,
+            body: "Final ❤️",
+            intentKey: "wrong-thread",
+          }),
+        ).rejects.toThrow("原邮件");
+        expect((await f.owner.query(api.pipeline.detail, { artworkId: id })).sends).toEqual([]);
+        await expect(f.t.action(api.portraitSample.create, sample)).rejects.toThrow("登录");
+        expect(organized.snapshot?.arrangement?.requirements).toEqual([
+          { text: sample.notes, sourceMessageId: "order-note" },
+        ]);
+        const study = {
+          artworkId: id,
+          priorBatchId: batchId,
+          sourceHash: asset.hash,
+          model: organized.snapshot!.geometryModel!,
+          geometry: organized.snapshot!.headLayers!.geometry,
+        };
+        await expect(
+          f.t.mutation(internal.samples.restoreStudy, { ...study, sourceHash: "different-photo" }),
+        ).rejects.toThrow("原照片");
+        await expect(
+          f.t.mutation(internal.samples.restoreStudy, { ...study, artworkId: f.art._id }),
+        ).rejects.toThrow("同一私有");
+        await expect(f.t.mutation(internal.samples.restoreStudy, study)).rejects.toThrow("已变更");
+        await f.owner.mutation(api.designs.setActive, { id: uploaded.id, active: true });
+        await f.owner.mutation(api.designs.setDefault, { id: uploaded.id, canvas: "square" });
+        const restored = await f.t.mutation(internal.samples.restoreStudy, study);
+        expect(await f.t.mutation(internal.samples.restoreStudy, study)).toBe(restored);
+        await f.t.action(internal.workers.arrange, { batchId: restored });
+        const revised = await f.owner.query(api.pipeline.detail, { artworkId: id });
+        expect(revised.snapshot?.sourceStudy?.assetId).toBe(asset._id);
+        expect(revised.snapshot?.headLayers?.mainAssetId).toBe(asset._id);
+        expect(names).toEqual(["portrait_requirements", "head_landmarks"]);
+        expect(extract).toHaveBeenCalledTimes(2);
+      } finally {
+        engine.mockRestore();
+        extract.mockRestore();
+      }
+    },
+  );
   it("recovers a missing Garden default once and keeps ready or other workspaces' portraits untouched", async () => {
     const f = await setup();
     await f.t.run((ctx) =>

@@ -90,9 +90,9 @@ export const request = mutation({
       source.workspace !== user.workspace ||
       !order ||
       (source.provider === "gmail"
-        ? !matchesRelay(gmailBinding(user.workspace), order, source)
+        ? !matchesRelay(gmailBinding(user.workspace, source.internetMessageId), order, source)
         : emailKey(source.from) !== emailKey(order.customerEmail)) ||
-      emailKey(source.from) === emailKey(source.account)
+      (source.provider !== "gmail" && emailKey(source.from) === emailKey(source.account))
     )
       fail("INVALID_SOURCE", "必须回复本订单对应的顾客来信");
     const connection = await ctx.db

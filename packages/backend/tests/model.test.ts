@@ -279,7 +279,7 @@ it("honours a source photo named by the customer and keeps the unpaid Christmas 
         id: "dog",
         kind: "pet",
         description: "dog",
-        assetIds: ["portrait", "side"],
+        assetIds: ["portrait"],
         primaryAssetId: "portrait",
         reason: "清晰",
       },
@@ -291,6 +291,10 @@ it("honours a source photo named by the customer and keeps the unpaid Christmas 
     exclusions: [],
     prohibitions: [],
     placement: [],
+    photoUse: {
+      PHOTO_1: { belongs: true, reasonZh: "同一只狗的正面" },
+      PHOTO_2: { belongs: true, reasonZh: "同一只狗的侧面" },
+    },
     templateRequests: [],
     requestedPhoto: { identifier: "side.png", quote: "use side.png", assetId: "side" },
   };

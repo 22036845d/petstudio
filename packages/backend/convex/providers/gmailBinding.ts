@@ -2,35 +2,65 @@ import { z } from "zod";
 import { emailKey } from "@petstudio/domain";
 
 const mail = z.email().transform(emailKey);
-const bindingSchema = z
-  .object({
-    workspace: z.literal("gmail-test"),
-    shop: z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/),
-    orderGid: z.string().regex(/^gid:\/\/shopify\/Order\/\d+$/),
-    number: z.string().min(1).max(100),
-    account: mail,
-    sender: mail,
-    subject: z
-      .string()
-      .min(1)
-      .max(250)
-      .regex(/^[^\r\n]+$/),
-    rfcMessageId: z
-      .string()
-      .regex(/^<[^<>\s]+@[^<>\s]+>$/)
-      .max(998),
-    originalOutlookId: z.string().min(1),
-  })
-  .refine((b) => b.account !== b.sender && b.account.endsWith("@gmail.com"));
+const bindingFields = z.object({
+  workspace: z.literal("gmail-test"),
+  shop: z.string().regex(/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/),
+  orderGid: z.string().regex(/^gid:\/\/shopify\/Order\/\d+$/),
+  number: z.string().min(1).max(100),
+  account: mail,
+  sender: mail,
+  subject: z
+    .string()
+    .min(1)
+    .max(250)
+    .regex(/^[^\r\n]+$/),
+  rfcMessageId: z
+    .string()
+    .regex(/^<[^<>\s]+@[^<>\s]+>$/)
+    .max(998),
+  originalOutlookId: z.string().min(1),
+});
+const bindingSchema = bindingFields.refine(
+  (b) => b.account !== b.sender && b.account.endsWith("@gmail.com"),
+);
 
 export type GmailBinding = z.infer<typeof bindingSchema>;
-export function gmailBinding(workspace: string): GmailBinding | null {
-  if (workspace !== "gmail-test" || !process.env.GMAIL_TEST_BINDING) return null;
+// Replays are deliberately self-addressed. They inherit the workspace, store and actual
+// mailbox from its verified anchor. A registry entry cannot introduce a delivery address.
+const replaySchema = bindingFields
+  .pick({
+    orderGid: true,
+    number: true,
+    subject: true,
+    rfcMessageId: true,
+    originalOutlookId: true,
+  })
+  .strict();
+export function gmailBindings(workspace: string): GmailBinding[] {
+  if (workspace !== "gmail-test" || !process.env.GMAIL_TEST_BINDING) return [];
   try {
-    return bindingSchema.parse(JSON.parse(process.env.GMAIL_TEST_BINDING));
+    const base = bindingSchema.parse(JSON.parse(process.env.GMAIL_TEST_BINDING));
+    const extras = z
+      .array(replaySchema)
+      .max(20)
+      .parse(JSON.parse(process.env.GMAIL_TEST_REPLAYS ?? "[]"));
+    const bindings = [base, ...extras.map((x) => ({ ...base, ...x, sender: base.account }))];
+    if (
+      new Set(bindings.map((b) => b.rfcMessageId)).size !== bindings.length ||
+      new Set(bindings.map((b) => b.orderGid)).size !== bindings.length
+    )
+      throw Error("duplicate");
+    return bindings;
   } catch {
     throw Error("Gmail 测试订单的服务端配置无效");
   }
+}
+export function gmailBinding(workspace: string, messageId?: string): GmailBinding | null {
+  const entries = gmailBindings(workspace);
+  return (
+    (messageId === undefined ? entries[0] : entries.find((b) => b.rfcMessageId === messageId)) ??
+    null
+  );
 }
 
 export type RelayHeaders = {

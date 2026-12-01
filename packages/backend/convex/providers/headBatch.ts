@@ -37,7 +37,7 @@ export async function prepareHeadBatch(
       ),
     portraitEngine(ctx),
   ]);
-  const pet = await extractPet(photo, geometry, engine);
+  const pet = await extractPet(photo, geometry, engine, snap.sourceStudy?.keepOutline);
   const ornaments = [];
   for (const choice of arranged.designSelections ?? []) {
     const row = snap.designLibrary?.find(
@@ -125,6 +125,7 @@ export async function composeHeadCandidate(
       snapshot.composePrompt,
       HEAD_LABELS[label],
       JSON.stringify({
+        renderer: "region-matte-v2",
         mainAssetId: layers.mainAssetId,
         geometrySource: snapshot.sourceStudy ? "prior-private-source-study" : "vision",
         templates: snapshot.arrangement?.designSelections?.map((d) => d.designId) ?? [],

@@ -114,3 +114,47 @@ describe("Gmail temporary runtime", () => {
     expect(matchesSent(b, delivered, frozen, Buffer.from([0]))).toBe(false);
   });
 });
+
+describe("multiple private incoming exercises", () => {
+  const registrations = [1, 2].map((i) => ({
+    number: "#20" + i,
+    orderGid: "gid://shopify/Order/" + (20 + i),
+    originalOutlookId: "original-" + i,
+    subject: "Exercise " + i,
+    rfcMessageId: "<exercise-" + i + "@example.test>",
+  }));
+  it("keeps the legacy source and explicitly pins each new source and its self-addressed reply", () => {
+    vi.stubEnv("GMAIL_TEST_BINDING", JSON.stringify(b));
+    vi.stubEnv("GMAIL_TEST_REPLAYS", JSON.stringify(registrations));
+    expect(gmailBinding(b.workspace, b.rfcMessageId)).toEqual(b);
+    const r = gmailBinding(b.workspace, registrations[0]!.rfcMessageId)!;
+    expect(r.sender).toBe(b.account);
+    expect(gmailBinding("live", r.rfcMessageId)).toBeNull();
+    expect(gmailBinding(b.workspace, "<unknown@example.test>")).toBeNull();
+    const m = {
+      externalId: r.rfcMessageId,
+      internetMessageId: r.rfcMessageId,
+      from: r.account,
+      to: [r.account],
+      replyTo: [r.account],
+      account: r.account,
+      subject: r.subject,
+    };
+    const o = { workspace: r.workspace, shop: r.shop, externalId: r.orderGid, number: r.number };
+    expect(matchesRelay(r, o, m)).toBe(true);
+    expect(matchesRelay(gmailBinding(b.workspace, registrations[1]!.rfcMessageId), o, m)).toBe(
+      false,
+    );
+    expect(matchesRelay(r, o, { ...m, replyTo: ["customer@example.test"] })).toBe(false);
+  });
+  it("rejects overlapping order IDs and addresses supplied by the replay manifest", () => {
+    vi.stubEnv("GMAIL_TEST_BINDING", JSON.stringify(b));
+    for (const invalid of [
+      [registrations[0], registrations[0]],
+      [{ ...registrations[0], sender: "elsewhere@example.test" }],
+    ]) {
+      vi.stubEnv("GMAIL_TEST_REPLAYS", JSON.stringify(invalid));
+      expect(() => gmailBinding(b.workspace)).toThrow("配置");
+    }
+  });
+});

@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { createBatch } from "./pipeline";
 import { member, fail } from "./access";
+import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
 import { headGeometry } from "./schema";
 import { hash, THEME_NAMES, geometrySchema, HEAD_PORTRAIT_VERSION } from "@petstudio/domain";
 export const register = internalMutation({
@@ -118,28 +119,49 @@ export const restoreStudy = internalMutation({
     priorBatchId: v.id("batches"),
     sourceHash: v.string(),
     model: v.string(),
+    keepOutline: v.optional(v.array(v.object({ x: v.number(), y: v.number() }))),
     geometry: headGeometry,
   },
   returns: v.id("batches"),
   handler: async (ctx, a) => {
     const art = await ctx.db.get(a.artworkId),
       prior = await ctx.db.get(a.priorBatchId);
-    if (
-      !art ||
-      !prior ||
-      art._id !== prior.artworkId ||
-      prior.state !== "ready" ||
-      (await ctx.db.get(art.orderId))?.origin !== "studioSample"
-    )
+    if (!art || !prior || art._id !== prior.artworkId || prior.state !== "ready")
       fail("INVALID_STUDY", "只可复用同一私有试构图已完成批次的定位。");
     const base = await ctx.db.get(prior.snapshotId),
-      assetId = base?.assetIds[0];
+      assetId = base?.headLayers?.mainAssetId;
     const source = assetId ? await ctx.db.get(assetId) : null;
+    const order = await ctx.db.get(art.orderId),
+      pinnedTrial = order?.origin !== "studioSample";
+    if (pinnedTrial) {
+      const messageId = source?.sources[0]?.messageId;
+      const msg = messageId ? await ctx.db.get(messageId) : null;
+      const binding = msg ? gmailBinding(art.workspace, msg.internetMessageId) : null;
+      if (
+        !order ||
+        !msg ||
+        msg.provider !== "gmail" ||
+        msg.orderId !== art.orderId ||
+        !binding ||
+        binding.sender !== binding.account ||
+        !matchesRelay(binding, order, msg) ||
+        art.selectedCandidate ||
+        (await ctx.db
+          .query("sendAttempts")
+          .withIndex("by_artwork", (q) => q.eq("artworkId", art._id))
+          .first()) ||
+        !base?.headLayers ||
+        hash(base.headLayers.geometry) !== hash(a.geometry)
+      )
+        fail("INVALID_STUDY", "只可复用未选图的私有试跑原批次所记录的定位。");
+    }
+
     if (
       !base ||
       !base.arrangement ||
       base.studioRuleVersion !== HEAD_PORTRAIT_VERSION ||
-      base.assetIds.length !== 1 ||
+      !assetId ||
+      !base.assetIds.includes(assetId) ||
       !source ||
       source.workspace !== art.workspace ||
       source.orderId !== art.orderId ||
@@ -157,13 +179,29 @@ export const restoreStudy = internalMutation({
       g.eyes.y < g.head.top ||
       g.eyes.y > g.head.bottom ||
       g.chestEndY < g.head.bottom ||
-      g.requestedFrame ||
-      g.frameQuote
+      (!pinnedTrial && (g.requestedFrame || g.frameQuote))
     )
       fail("INVALID_STUDY", "仅可恢复具有有效耳尖、眼睛和上胸定位的标准头肩取景。");
+    if (
+      a.keepOutline &&
+      (!pinnedTrial ||
+        a.keepOutline.length < 3 ||
+        a.keepOutline.length > 120 ||
+        a.keepOutline.some(
+          (p) => ![p.x, p.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1000),
+        ))
+    )
+      fail("INVALID_STUDY", "外轮廓须来自同一私有试跑照片。");
     const key =
       "source-study:" +
-      hash({ hash: base.generationInputHash, source: a.sourceHash, model: a.model, geometry: g });
+      hash({
+        renderer: "region-matte-v2",
+        keepOutline: a.keepOutline,
+        hash: base.generationInputHash,
+        source: a.sourceHash,
+        model: a.model,
+        geometry: g,
+      });
     const existing = await ctx.db
       .query("batches")
       .withIndex("by_request", (q) => q.eq("artworkId", art._id).eq("requestKey", "manual:" + key))
@@ -177,6 +215,7 @@ export const restoreStudy = internalMutation({
       fail("STALE_STUDY", "当前资料或工作室模板已变更，请使用正常生成流程。");
     await ctx.db.patch(snap._id, {
       sourceStudy: {
+        keepOutline: a.keepOutline,
         priorBatchId: prior._id,
         assetId: source._id,
         sourceHash: source.hash,

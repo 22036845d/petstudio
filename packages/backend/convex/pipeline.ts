@@ -304,9 +304,9 @@ export const upsertMessage = internalMutation({
       order.origin === "studioSample" ||
       order.workspace !== a.workspace ||
       (a.provider === "gmail"
-        ? !matchesRelay(gmailBinding(a.workspace), order, a)
+        ? !matchesRelay(gmailBinding(a.workspace, a.internetMessageId), order, a)
         : order.customerEmail.toLowerCase() !== a.from.toLowerCase()) ||
-      a.from.toLowerCase() === a.account.toLowerCase()
+      (a.provider !== "gmail" && a.from.toLowerCase() === a.account.toLowerCase())
     )
       fail("BAD_ASSOCIATION", "顾客来信归属不明确");
     const old = await ctx.db

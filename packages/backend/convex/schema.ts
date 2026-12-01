@@ -155,6 +155,7 @@ export const artworkFields = {
   updatedAt: v.number(),
 };
 export const messageFields = {
+  gmailImportComplete: v.optional(v.boolean()),
   provider: v.optional(v.union(v.literal("gmail"), v.literal("microsoft"))),
   originalOutlookId: v.optional(v.string()),
   workspace: v.string(),
@@ -193,6 +194,7 @@ export const snapshotFields = {
   ),
   sourceStudy: v.optional(
     v.object({
+      keepOutline: v.optional(v.array(point)),
       priorBatchId: v.id("batches"),
       assetId: v.id("assets"),
       sourceHash: v.string(),

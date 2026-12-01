@@ -20,18 +20,24 @@ import {
 import { prepareHeadBatch, composeHeadCandidate } from "./providers/headBatch";
 import type { ActionCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-async function references(ctx: ActionCtx, assets: Doc<"assets">[]): Promise<Reference[]> {
-  return await Promise.all(
-    assets.map(async (a) => {
-      const normalized = await loadSourceImage(ctx, a.storageId);
-      return {
-        id: a._id,
-        name: a.name,
-        contentType: a.contentType,
-        bytes: new Uint8Array(normalized),
-      };
-    }),
-  );
+async function references(
+  ctx: ActionCtx,
+  assets: Doc<"assets">[],
+  forAnalysis = false,
+): Promise<Reference[]> {
+  const result: Reference[] = [];
+  for (const asset of assets) {
+    // The analysis contact sheet displays each reference at 384px. Decode one at a time;
+    // the compositor independently reopens the full primary source from protected storage.
+    const bytes = await loadSourceImage(ctx, asset.storageId, forAnalysis ? 520 : 2000);
+    result.push({
+      id: asset._id,
+      name: asset.name,
+      contentType: "image/png",
+      bytes: new Uint8Array(bytes),
+    });
+  }
+  return result;
 }
 type DesignEntry = NonNullable<Doc<"snapshots">["designLibrary"]>[number];
 async function designRefs(ctx: ActionCtx, entries: DesignEntry[]): Promise<DesignReference[]> {
@@ -77,7 +83,7 @@ export const arrange = internalAction({
           studio: data.snapshot.studioRuleVersion === STUDIO_RULE_VERSION,
           designs: head ? [] : await designRefs(ctx, data.snapshot.designLibrary ?? []),
           spec: data.snapshot.spec,
-          references: await references(ctx, data.assets),
+          references: await references(ctx, data.assets, true),
           messages: data.messages.map((m) => ({ id: m._id, text: drawingText(m.text) })),
           notes: drawingText(data.snapshot.notes),
           rules: data.snapshot.arrangePrompt,
@@ -90,7 +96,11 @@ export const arrange = internalAction({
           })),
         }));
       if (head) {
-        if (study)
+        if (study?.keepOutline)
+          result.assumptions.push(
+            "本次试跑按同一张原照修整了前景外沿，再按原取景合成，原件及上一批均保留。",
+          );
+        else if (study)
           result.assumptions.push(
             "本次复用同一原照已完成的耳尖和上胸定位，重新抠图并合成三种取景。",
           );

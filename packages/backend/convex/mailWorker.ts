@@ -20,7 +20,7 @@ export const send = internalAction({
       } = await ctx.runQuery(internal.mail.context, a);
       if (!connection.enabled) throw Error("邮箱连接已停用");
       if (connection.provider === "gmail") {
-        const binding = gmailBinding(row.workspace);
+        const binding = gmailBinding(row.workspace, row.sourceExternalId);
         if (!binding || !matchesRelay(binding, order, frozenSource))
           throw Error("Gmail 测试来信与订单不符");
         const original = await lookupMail(binding, row.sourceExternalId, "inbox");
@@ -140,7 +140,7 @@ export const reconcile = internalAction({
       const { attempt, connection, order, source } = await ctx.runQuery(internal.mail.context, a);
       if (attempt.status === "confirmed") return null;
       if (connection.provider === "gmail") {
-        const binding = gmailBinding(attempt.workspace);
+        const binding = gmailBinding(attempt.workspace, attempt.sourceExternalId);
         if (!binding || !matchesRelay(binding, order, source)) throw Error("测试连接与原邮件不符");
         const id = replyId(binding, attempt.dedupeKey),
           mail = await lookupMail(binding, id, "sent");

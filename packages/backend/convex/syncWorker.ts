@@ -5,6 +5,7 @@ import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { associateMail, emailKey, stripQuoted } from "@petstudio/domain";
+import { gmailBindings } from "./providers/gmailBinding";
 import { ordersPage } from "./providers/shopify";
 import { GraphClient, type GraphMessage } from "./providers/graph";
 type MailPage = { value: GraphMessage[]; "@odata.nextLink"?: string; "@odata.deltaLink"?: string };
@@ -25,8 +26,24 @@ export const run = internalAction({
     const touched = new Set<Id<"orders">>();
     try {
       if (workspace === "gmail-test") {
-        await ctx.runAction(internal.gmailTest.sync, { workspace });
-        await ctx.runMutation(internal.sync.finish, { runId, imported: 1 });
+        const errors: string[] = [];
+        for (const b of gmailBindings(workspace)) {
+          try {
+            await ctx.runAction(internal.gmailTest.syncOne, {
+              workspace,
+              messageId: b.rfcMessageId,
+            });
+            imported++;
+          } catch (e) {
+            errors.push(b.number + " " + (e instanceof Error ? e.message : "未能导入"));
+          }
+        }
+        if (!imported && !errors.length) errors.push("还没有配置 Gmail 测试邮件");
+        await ctx.runMutation(internal.sync.finish, {
+          runId,
+          imported,
+          error: errors.length ? errors.join(" / ") : undefined,
+        });
         return null;
       }
       const connections = await ctx.runQuery(internal.connections.forWorkspace, { workspace }),

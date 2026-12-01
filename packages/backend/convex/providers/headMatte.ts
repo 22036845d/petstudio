@@ -225,6 +225,37 @@ function trimRear(
     }
   }
 }
+// An excluded tail or second pet may touch only one corner. Preserve foreground on the
+// rest of that side, including the ear, cheek and chest away from the measured polygons.
+export async function confineTrim(
+  alpha: Buffer,
+  before: Buffer,
+  width: number,
+  height: number,
+  polygons: XY[][],
+  fringe: number,
+) {
+  const shapes = polygons
+    .map((points) => '<polygon points="' + points.map((p) => p.x + "," + p.y).join(" ") + '" />')
+    .join("");
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+    width +
+    '" height="' +
+    height +
+    '"><g fill="white" stroke="white" stroke-linejoin="round" stroke-width="' +
+    2 * fringe +
+    '">' +
+    shapes +
+    "</g></svg>";
+  const coverage = await sharp(Buffer.from(svg))
+    .blur(Math.max(0.4, fringe * 0.3))
+    .extractChannel("alpha")
+    .raw()
+    .toBuffer();
+  for (let i = 0; i < alpha.length; i++)
+    alpha[i] = Math.round(before[i]! + ((alpha[i]! - before[i]!) * coverage[i]!) / 255);
+}
 /** Keep the component containing the face and its antialiased fringe, discarding detached room objects. */
 function keepFaceComponent(alpha: Buffer, w: number, h: number, eyeX: number, eyeY: number) {
   const n = w * h,
@@ -253,6 +284,7 @@ export async function extractPet(
   source: Uint8Array,
   g: HeadGeometry,
   session: ort.InferenceSession,
+  keepOutline?: XY[],
 ) {
   const { data, info } = await sharp(Buffer.from(source), { limitInputPixels: 40000000 })
     .rotate()
@@ -265,12 +297,11 @@ export async function extractPet(
     h = info.height,
     hw = ((g.head.right - g.head.left) * w) / 1000,
     hh = ((g.head.bottom - g.head.top) * h) / 1000;
-  const left = g.requestedFrame ? 0 : Math.max(0, Math.floor((g.head.left * w) / 1000 - 0.32 * hw)),
-    top = g.requestedFrame ? 0 : Math.max(0, Math.floor((g.head.top * h) / 1000 - 0.28 * hh));
-  const right = g.requestedFrame
-      ? w
-      : Math.min(w, Math.ceil((g.head.right * w) / 1000 + 0.32 * hw)),
-    bottom = g.requestedFrame ? h : Math.min(h, Math.ceil((g.chestEndY * h) / 1000 + 0.28 * hh));
+  const wideFrame = g.requestedFrame && g.requestedFrame.bottom > g.chestEndY;
+  const left = wideFrame ? 0 : Math.max(0, Math.floor((g.head.left * w) / 1000 - 0.32 * hw)),
+    top = wideFrame ? 0 : Math.max(0, Math.floor((g.head.top * h) / 1000 - 0.28 * hh));
+  const right = wideFrame ? w : Math.min(w, Math.ceil((g.head.right * w) / 1000 + 0.32 * hw)),
+    bottom = wideFrame ? h : Math.min(h, Math.ceil((g.chestEndY * h) / 1000 + 0.28 * hh));
   const width = right - left,
     height = bottom - top;
   const crop = await sharp(data, { raw: { width: w, height: h, channels: 3 } })
@@ -282,17 +313,38 @@ export async function extractPet(
     .raw()
     .toBuffer();
   const alpha = edgeAlpha(crop, low, await predictMatte(session, low), width, height);
-  if (!g.requestedFrame && g.frontOutline.length >= 8) {
+  if (keepOutline) {
+    const points = keepOutline
+      .map((p) => (p.x * w) / 1000 - left + "," + ((p.y * h) / 1000 - top))
+      .join(" ");
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+      width +
+      '" height="' +
+      height +
+      '"><polygon points="' +
+      points +
+      '" fill="white"/></svg>';
+    const inside = await sharp(Buffer.from(svg))
+      .blur(Math.max(0.7, hw * 0.0018))
+      .extractChannel("alpha")
+      .raw()
+      .toBuffer();
+    for (let i = 0; i < alpha.length; i++) alpha[i] = Math.round((alpha[i]! * inside[i]!) / 255);
+  } else if (!wideFrame && g.frontOutline.length >= 8) {
     const outline = g.frontOutline.map((p) => ({
       x: (p.x * w) / 1000 - left,
       y: (p.y * h) / 1000 - top,
     }));
-    const sides = new Set(
-      g.exclusions.map((r) =>
-        r.points.reduce((v, p) => v + p.x, 0) / r.points.length < g.eyes.x ? "left" : "right",
-      ),
-    );
-    for (const side of sides)
+    for (const side of ["left", "right"]) {
+      const regions = g.exclusions.filter(
+        (r) =>
+          (r.points.reduce((v, p) => v + p.x, 0) / r.points.length < g.eyes.x
+            ? "left"
+            : "right") === side,
+      );
+      if (!regions.length) continue;
+      const before = Buffer.from(alpha);
       trimRear(
         alpha,
         crop,
@@ -305,6 +357,11 @@ export async function extractPet(
         (g.eyes.y * h) / 1000 - top,
         (g.head.bottom * h) / 1000 - top,
       );
+      const polygons = regions.map((r) =>
+        r.points.map((p) => ({ x: (p.x * w) / 1000 - left, y: (p.y * h) / 1000 - top })),
+      );
+      await confineTrim(alpha, before, width, height, polygons, Math.max(3, hw * 0.018));
+    }
   }
   keepFaceComponent(
     alpha,

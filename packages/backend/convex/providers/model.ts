@@ -80,6 +80,11 @@ export async function analyze(input: {
   const requestSource = z.enum(
     (sourceIds.length ? sourceIds : ["order-note"]) as [string, ...string[]],
   );
+  const multiHead = head && input.references.length > 1;
+  const useSchema = z.object({ belongs: z.boolean(), reasonZh: z.string().min(1) });
+  const photoUseSchema = z.object(
+    Object.fromEntries(input.references.map((_, i) => ["PHOTO_" + (i + 1), useSchema])),
+  );
   const headSchema = arrangementSchema.extend({
     requirements: z.array(z.object({ text: z.string(), sourceMessageId: requestSource })),
     templateRequests: z.array(templateRequestSchema),
@@ -87,7 +92,14 @@ export async function analyze(input: {
       .object({ identifier: z.string(), quote: z.string(), assetId: z.string() })
       .nullable(),
   });
-  const schema = head ? headSchema : input.studio ? studioArrangementSchema : arrangementSchema;
+  const completeHeadSchema = headSchema.extend({ photoUse: photoUseSchema });
+  const schema = multiHead
+    ? completeHeadSchema
+    : head
+      ? headSchema
+      : input.studio
+        ? studioArrangementSchema
+        : arrangementSchema;
   const sources = [...input.messages.map((m) => m.text), input.notes, ...input.spec.decorations];
   const data = {
     paidSpec: input.spec,
@@ -128,7 +140,7 @@ export async function analyze(input: {
     messages: [
       {
         role: "system",
-        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${head ? "\n" + HEAD_PORTRAIT_PROMPT + "\nThe actual compositor uses original source pixels. Choose exactly one primaryAssetId for the one pet from the pictures of this artwork. Prefer a customer-designated photo/pose/framing before the studio default. requestedPhoto is null unless a particular source photo was requested; cite its literal identifier and verbatim quote. The numbered PHOTO labels correspond to the supplied asset IDs. Other photos verify identity only. For each PURCHASED theme, extract a templateRequests entry ONLY if an actual particular style name, file or design number was explicitly requested. Include its literal name/number and verbatim evidence. A festive gift, general preference or theme name by itself is not a style choice. Return an empty list if unspecified; the program applies the stored default. Do not pick a template by colour. Never claim an order note comes from a source message; use order-note as its source ID when needed." : input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
+        content: `${ARRANGE_PROMPT}\n${input.rules}\nFor multi-artwork orders, assign only evidence-supported subjects to targetArtwork, explain exclusions belonging to other artworks. If ownership is indeterminate return no subjects; do not mix customers. Paid counts and decorations cannot be overridden. Emails here are already stripped of quoted history. Do not include contact details in the result.${head ? "\n" + HEAD_PORTRAIT_PROMPT + "\nFor photoUse, inspect EVERY numbered photo. Label each PHOTO_N as belonging to this exact pet/painting or excluded, with an evidence-based Chinese reason. A verification-only view of the same pet belongs. Use the requested numbered photo when the customer explicitly says first/second, and respect visible requested accessories. The actual compositor uses original source pixels. Choose exactly one primaryAssetId for the one pet from the pictures of this artwork. Prefer a customer-designated photo/pose/framing before the studio default. requestedPhoto is null unless a particular source photo was requested; cite its literal identifier and verbatim quote. The numbered PHOTO labels correspond to the supplied asset IDs. Other photos verify identity only. For each PURCHASED theme, extract a templateRequests entry ONLY if an actual particular style name, file or design number was explicitly requested. Include its literal name/number and verbatim evidence. A festive gift, general preference or theme name by itself is not a style choice. Return an empty list if unspecified; the program applies the stored default. Do not pick a template by colour. Never claim an order note comes from a source message; use order-note as its source ID when needed." : input.studio ? "\nMandatory studio policy: empty canvas is pure white, with only purchased ornaments. For each paid theme select exactly one eligible DESIGN by its actual motifs and colours harmonizing with all assigned pets’ fur and people’s skin/clothing. Honour an explicitly purchased style/colour. Give the reason in Chinese. Never treat DESIGN sheets as subjects, poses or scenery. No paid theme means an empty designSelections list. Include only genuinely soft selected PHOTO IDs in softReferenceIds. For a 20 cm square one-subject artwork select an evidenced frontal PHOTO ID in frontReferenceId and include it in referenceAssetIds, or return null when no frontal view is available. For every other format return null. Preserve true colours and visible features. Record a contrary customer request as an assumption in Chinese while retaining the studio’s white canvas and paid framing." : ""}`,
       },
       {
         role: "user",
@@ -162,6 +174,19 @@ export async function analyze(input: {
       ? [{ text: input.notes, sourceMessageId: "order-note" }]
       : [];
   }
+  if (multiHead && parsed.subjects.length === 1 && parsed.subjects[0]?.kind === "pet") {
+    const usage = completeHeadSchema.parse(result).photoUse;
+    const classified = input.references.map((r, i) => ({
+      id: r.id,
+      decision: usage["PHOTO_" + (i + 1)]!,
+    }));
+    const subject = parsed.subjects[0];
+    subject.assetIds = classified.filter((r) => r.decision.belongs).map((r) => r.id);
+    parsed.exclusions = classified
+      .filter((r) => !r.decision.belongs)
+      .map((r) => ({ assetId: r.id, reason: r.decision.reasonZh }));
+    parsed.referenceAssetIds = [subject.primaryAssetId];
+  }
   if (headResult?.requestedPhoto) {
     const req = headResult.requestedPhoto,
       subject = parsed.subjects[0];
@@ -177,13 +202,21 @@ export async function analyze(input: {
       const exact = input.references.find(
         (r) => r.name.toLowerCase() === req.identifier.toLowerCase() || r.id === req.identifier,
       );
-      if (!exact && /\.(png|jpe?g|webp|heic)$/i.test(req.identifier))
+      if (
+        !exact &&
+        req.quote.toLowerCase().includes(req.identifier.toLowerCase()) &&
+        /\.(png|jpe?g|webp|heic)$/i.test(req.identifier)
+      )
         throw Error("顾客指定的主照片「" + req.identifier + "」尚未收到。");
       const id = exact?.id ?? req.assetId;
       if (!subject?.assetIds.includes(id))
         throw Error("顾客指定的照片无法归属本画作，请检查实际来信。");
       subject.primaryAssetId = id;
-      subject.reason = "顾客指定「" + req.quote + "」。";
+      const customerSource = input.messages.some((m) =>
+        m.text.toLowerCase().includes(req.quote.toLowerCase()),
+      );
+      subject.reason =
+        (customerSource ? "顾客来信指定「" : "订单或工作室补充说明指定「") + req.quote + "」。";
       parsed.referenceAssetIds = [id, ...parsed.referenceAssetIds.filter((p) => p !== id)].slice(
         0,
         16,
