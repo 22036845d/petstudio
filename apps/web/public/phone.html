@@ -72,7 +72,12 @@
           ? "ios"
           : "";
       for (const link of document.querySelectorAll(".open")) {
-        link.href = "exps://" + location.host + "/mobile/" + link.id + ".json";
+        link.href =
+          "exps://" +
+          location.host +
+          "/mobile/" +
+          link.id +
+          ".json?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1";
         if (os && os !== link.id) link.remove();
       }
     </script>

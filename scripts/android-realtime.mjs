@@ -40,7 +40,7 @@ adb(
   "-a",
   "android.intent.action.VIEW",
   "-d",
-  "exp://127.0.0.1:8084?__expo_disable_onboarding=1",
+  "'exp://127.0.0.1:8084?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1'",
   "host.exp.exponent",
 );
 stage = "starting Chrome";

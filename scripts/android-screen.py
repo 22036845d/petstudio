@@ -37,10 +37,14 @@ def locate(value, *, exact_id=False, scroll=False, seconds=50):
             label = node.get("content-desc", "") + " " + node.get("text", "")
             if (identity == value if exact_id else value in label):
                 return center(node)
+        # Expo Go can present its developer menu over a fully loaded app on first launch.
+        labels = {(n.get("text") or n.get("content-desc") or "").strip().lower()
+                  for n in root.iter("node")}
+        menu = "performance monitor" in labels and "reload" in labels
         # Expo Go's first-run tips and Android's local-network permission.
         for node in root.iter("node"):
             title = (node.get("text") or node.get("content-desc") or "").strip().lower()
-            if title in {"continue", "got it", "allow", "continue without an account", "skip", "not now", "dismiss", "open"}:
+            if (menu and title == "close") or title in {"continue", "got it", "allow", "continue without an account", "skip", "not now", "dismiss", "open"}:
                 adb("shell", "input", "tap", *center(node))
                 break
         else:
@@ -74,7 +78,8 @@ if sys.argv[1] == "select":
         # Generated local credentials use only input-safe ASCII.
         assert re.fullmatch(r"[A-Za-z0-9@.\-_]+", account[field])
         adb("shell", "input", "text", account[field])
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
     tap_id("login-submit")
     adb("shell", "input", "tap", *locate("#TEST-100", seconds=60))
     tap_id("candidate-A-choose", scroll=True)

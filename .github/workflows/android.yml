@@ -78,5 +78,5 @@ jobs:
             adb install -r -g "$RUNNER_TEMP/expo-go.apk"
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
-            adb shell am start -a android.intent.action.VIEW -d 'exps://petstudio-lyart.vercel.app/mobile/android.json?__expo_disable_onboarding=1' host.exp.exponent
+            adb shell am start -a android.intent.action.VIEW -d "'exps://petstudio-lyart.vercel.app/mobile/android.json?__expo_disable_fab=1&__expo_disable_auto_launch=1&__expo_disable_onboarding=1'" host.exp.exponent
             python3 scripts/android-screen.py preview
