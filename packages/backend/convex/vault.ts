@@ -1,3 +1,4 @@
+import type { ExternalCredentials } from "./providers/shopifyAuth";
 const bytes = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
 const base64 = (value: Uint8Array) =>
   btoa(Array.from(value, (c) => String.fromCharCode(c)).join(""));
@@ -16,10 +17,7 @@ export async function seal(scope: string, value: unknown) {
   );
   return `${base64(iv)}.${base64(new Uint8Array(result))}`;
 }
-export async function unseal(
-  scope: string,
-  value: string,
-): Promise<{ accessToken?: string; refreshToken?: string; expiresAt?: number }> {
+export async function unseal(scope: string, value: string): Promise<ExternalCredentials> {
   const [iv, encrypted] = value.split(".");
   if (!iv || !encrypted) throw Error("外部授权记录无效");
   const result = await crypto.subtle.decrypt(
@@ -27,9 +25,5 @@ export async function unseal(
     await key(),
     bytes(encrypted),
   );
-  return JSON.parse(new TextDecoder().decode(result)) as {
-    accessToken?: string;
-    refreshToken?: string;
-    expiresAt?: number;
-  };
+  return JSON.parse(new TextDecoder().decode(result)) as ExternalCredentials;
 }

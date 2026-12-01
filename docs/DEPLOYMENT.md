@@ -33,7 +33,15 @@ The GitHub Actions workflow runs formatting, lint, strict types, business tests 
 
 Create/install an Admin API integration for the store with `read_orders`. The query reads order ID/name/email/note, item ID/title/quantity, the purchased `variantTitle`, and `customAttributes`. It does not read addresses or payment details, mutate orders, or use current product variants as the purchased specification. API version is pinned to `2026-10`.
 
-Set `SHOPIFY_SHOP` and `SHOPIFY_ADMIN_TOKEN` on Convex, then run `connections:bootstrap` with the intended workspace using the deployment-owner CLI. The bootstrap validates the domain against the shop API, encrypts its token, and never returns it. The initial import is bounded to recent orders; Shopify's standard order access window still applies. Do not request `read_all_orders` unless a later business requirement warrants it.
+For a new integration, create **PetStudio** in the Shopify Dev Dashboard under the **same organization as the store**. Release a non-embedded app version with only `read_orders`, then install it on the intended store. The app URL may use Shopify's default app home while the separate PetStudio deployment is being prepared. New legacy custom apps cannot be created in the store admin after January 1, 2026.
+
+Set `SHOPIFY_SHOP`, `SHOPIFY_CLIENT_ID` and `SHOPIFY_CLIENT_SECRET` on Convex, then run `connections:bootstrap` with the intended workspace using the deployment-owner CLI. Client credentials are exchanged server-side for a short-lived token. The provider's actual expiry is stored with the encrypted credentials, and a new token is acquired before expiry. This method requires the app and store to belong to the same Shopify organization; `shop_not_permitted` is a setup error, not a reason to retry indefinitely. If they belong to different organizations, an authorization-code installation flow is required and is not yet implemented for Shopify.
+
+Bootstrap verifies the domain against the shop API and reads one recent order with the actual production query before marking the connection usable. It encrypts credentials and never returns tokens or customer data. The query must have access to the protected customer email field; if Shopify requires a separate approval for this app, complete it before treating the connection as verified. An existing legacy integration can optionally use `SHOPIFY_ADMIN_TOKEN` instead. Chat connector access does not substitute for either runtime connection.
+
+Use the canonical `myshopifyDomain` returned by the shop API for `SHOPIFY_SHOP`, which can differ from the familiar admin/storefront domain. After bootstrap, the deployment owner can run `connections:verifyShopify` with the workspace to check real order field availability without returning customer data.
+
+The initial import is bounded to recent orders; Shopify's standard order access window still applies. Do not request `read_all_orders` unless a later business requirement warrants it. No import, image generation or customer email is triggered merely by verifying the connection.
 
 ## Personal Outlook / Microsoft Graph
 
@@ -66,5 +74,6 @@ For local LAN testing, run `pnpm mobile:lan` to verify both endpoints, set the E
 - [Convex + Better Auth, React](https://labs.convex.dev/better-auth/framework-guides/react) and [Expo](https://labs.convex.dev/better-auth/framework-guides/expo)
 - [Convex actions](https://docs.convex.dev/functions/actions), [scheduled functions](https://docs.convex.dev/scheduling/scheduled-functions), [convex-test](https://docs.convex.dev/testing/convex-test), and [Vercel hosting](https://docs.convex.dev/production/hosting/vercel)
 - [Shopify orders, pinned API 2026-10](https://shopify.dev/docs/api/admin-graphql/2026-10/queries/orders)
+- [Shopify Dev Dashboard app creation](https://shopify.dev/docs/apps/build/dev-dashboard/create-apps-using-dev-dashboard) and [same-organization client credentials](https://shopify.dev/docs/apps/build/authentication-authorization/client-credentials-grant)
 - [Graph createReply](https://learn.microsoft.com/en-us/graph/api/message-createreply?view=graph-rest-1.0), [attachment limits](https://learn.microsoft.com/en-us/graph/api/message-post-attachments?view=graph-rest-1.0), [send semantics](https://learn.microsoft.com/en-us/graph/api/message-send?view=graph-rest-1.0), and [message delta synchronization](https://learn.microsoft.com/en-us/graph/delta-query-messages)
 - [OpenAI runtime image generation/editing](https://developers.openai.com/api/docs/guides/image-generation) and [Expo SDK reference](https://docs.expo.dev/versions/latest/)

@@ -12,6 +12,12 @@ import { member, fail } from "./access";
 import { hash } from "@petstudio/domain";
 import { seal, unseal } from "./vault";
 import { GraphClient } from "./providers/graph";
+import {
+  acquireShopifyToken,
+  resolveShopifyToken,
+  type ExternalCredentials,
+} from "./providers/shopifyAuth";
+import { ordersPage } from "./providers/shopify";
 export const list = query({
   args: {},
   returns: v.object({
@@ -103,8 +109,22 @@ export const token = internalAction({
     const scope = `${c.workspace}:${c.provider}:${c.account}`,
       secret = await unseal(scope, c.sealed);
     if (c.provider === "shopify") {
-      if (!secret.accessToken) throw Error("Shopify token 缺失");
-      return secret.accessToken;
+      try {
+        const result = await resolveShopifyToken(c.account, secret);
+        if (result.renewed)
+          await ctx.runMutation(internal.connections.update, {
+            id,
+            sealed: await seal(scope, result.credentials),
+            lastError: "",
+          });
+        return result.credentials.accessToken!;
+      } catch (error) {
+        await ctx.runMutation(internal.connections.update, {
+          id,
+          lastError: error instanceof Error ? error.message : "Shopify 授权不可用",
+        });
+        throw error;
+      }
     }
     if (secret.accessToken && secret.expiresAt && secret.expiresAt > Date.now() + 90000)
       return secret.accessToken;
@@ -208,32 +228,48 @@ export const beginMicrosoft = action({
   },
 });
 export const bootstrap = internalAction({
-  args: { workspace: v.string() },
+  args: {
+    workspace: v.string(),
+    provider: v.optional(v.union(v.literal("shopify"), v.literal("microsoft"))),
+  },
   returns: v.array(v.string()),
-  handler: async (ctx, { workspace }) => {
+  handler: async (ctx, { workspace, provider }) => {
     const done: string[] = [];
     const shop = process.env.SHOPIFY_SHOP,
       token = process.env.SHOPIFY_ADMIN_TOKEN;
-    if (shop && token) {
+    const clientId = process.env.SHOPIFY_CLIENT_ID,
+      clientSecret = process.env.SHOPIFY_CLIENT_SECRET;
+    if (provider !== "microsoft" && shop && (token || (clientId && clientSecret))) {
+      const credentials: ExternalCredentials =
+        clientId && clientSecret
+          ? await acquireShopifyToken(shop, clientId, clientSecret)
+          : { accessToken: token };
       if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(shop)) throw Error("无效 Shopify 商店域名");
       const r = await fetch(`https://${shop}/admin/api/2026-10/graphql.json`, {
         method: "POST",
-        headers: { "X-Shopify-Access-Token": token, "Content-Type": "application/json" },
+        headers: {
+          "X-Shopify-Access-Token": credentials.accessToken!,
+          "Content-Type": "application/json",
+        },
         body: JSON.stringify({ query: "{ shop { id myshopifyDomain } }" }),
+        signal: AbortSignal.timeout(30000),
       });
       const data = (await r.json()) as { data?: { shop: { myshopifyDomain: string } } };
       if (!r.ok || data.data?.shop.myshopifyDomain !== shop) throw Error("Shopify 授权验证失败");
+      await ordersPage(shop, credentials.accessToken!, Date.now() - 30 * 86400000, undefined, 1);
       await ctx.runMutation(internal.connections.save, {
         workspace,
         provider: "shopify",
         account: shop,
-        sealed: await seal(`${workspace}:shopify:${shop}`, { accessToken: token }),
+        sealed: await seal(`${workspace}:shopify:${shop}`, credentials),
         enabled: true,
         watermark: Date.now() - 30 * 86400000,
+        lastSuccess: Date.now(),
+        lastError: "",
       });
       done.push("shopify");
     }
-    if (process.env.MICROSOFT_REFRESH_TOKEN) {
+    if (provider !== "shopify" && process.env.MICROSOFT_REFRESH_TOKEN) {
       const tokens = await exchange({
         grant_type: "refresh_token",
         refresh_token: process.env.MICROSOFT_REFRESH_TOKEN,
@@ -258,5 +294,54 @@ export const bootstrap = internalAction({
       done.push("microsoft");
     }
     return done;
+  },
+});
+type ShopifyVerification = {
+  account: string;
+  source: "stored_runtime_credentials";
+  sampleFound: boolean;
+  customerEmailAvailable: boolean;
+  lineItemCount: number;
+  purchasedVariantAvailable: boolean;
+  customAttributeNames: string[];
+};
+/** Deployment-owner smoke check. Returns field availability, never customer data or tokens. */
+export const verifyShopify = internalAction({
+  args: { workspace: v.string() },
+  returns: v.object({
+    account: v.string(),
+    source: v.literal("stored_runtime_credentials"),
+    sampleFound: v.boolean(),
+    customerEmailAvailable: v.boolean(),
+    lineItemCount: v.number(),
+    purchasedVariantAvailable: v.boolean(),
+    customAttributeNames: v.array(v.string()),
+  }),
+  handler: async (ctx, { workspace }): Promise<ShopifyVerification> => {
+    const rows = await ctx.runQuery(internal.connections.forWorkspace, { workspace });
+    const connection = rows.find((c) => c.provider === "shopify" && c.enabled);
+    if (!connection) throw Error("此工作区尚未连接 Shopify");
+    const token = await ctx.runAction(internal.connections.token, { id: connection._id });
+    const page = await ordersPage(
+      connection.account,
+      token,
+      Date.now() - 30 * 86400000,
+      undefined,
+      1,
+    );
+    const order = page.nodes[0];
+    return {
+      account: connection.account,
+      source: "stored_runtime_credentials" as const,
+      sampleFound: Boolean(order),
+      customerEmailAvailable: Boolean(order?.email),
+      lineItemCount: order?.lineItems.nodes.length ?? 0,
+      purchasedVariantAvailable: Boolean(order?.lineItems.nodes.some((item) => item.variantTitle)),
+      customAttributeNames: [
+        ...new Set(
+          order?.lineItems.nodes.flatMap((item) => item.customAttributes.map((a) => a.key)) ?? [],
+        ),
+      ],
+    };
   },
 });

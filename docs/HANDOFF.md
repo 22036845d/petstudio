@@ -10,18 +10,18 @@ Local endpoints assigned during this run: Convex client `http://127.0.0.1:3212`,
 
 ## Verified local delivery
 
-`pnpm check`, 45 business tests, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. No physical phone, live model generation, real Graph send, cloud deployment or hosted CI completion is claimed. See `VERIFICATION.md` for exact conditions.
+`pnpm check`, 51 business tests, the production Web build, real local Better Auth/WebSocket integration and Web + Expo Web E2E checks passed. iOS Hermes bytecode and Android development JavaScript exports completed. LAN reachability for both backend endpoints was verified. No physical phone, live model generation, real Graph send, cloud deployment or hosted CI completion is claimed. See `VERIFICATION.md` for exact conditions.
 
 ## External evidence
 
-Authorized chat tools confirmed the Shopify store's purchased size/subject fields and `Pets`, `People`, `Glass Garden` attributes. An associated Outlook message reported `hasAttachments=false` but contained an inline JPEG; its bytes were successfully materialized. No private customer payload or downloaded photo was added to this repository. This established field and attachment behavior, not independent runtime authorization.
+Authorized chat tools confirmed the Shopify store's purchased size/subject fields and `Pets`, `People`, `Glass Garden` attributes. An associated Outlook message reported `hasAttachments=false` but contained an inline JPEG; its bytes were successfully materialized. No private customer payload or downloaded photo was added to this repository. This established field and attachment behavior. A subsequent dedicated PetStudio Shopify app was installed with only `read_orders`; the local Convex backend acquired its own token and successfully read a recent order through encrypted stored credentials. Shopify runtime authorization is now verified locally; cloud migration is still pending.
 
 The upstream MIT source and current official Convex/Better Auth, Expo, Shopify, Microsoft Graph and OpenAI image documentation were inspected. The Shopify runtime GraphQL operation validates against API `2026-10`. GitHub Actions pinned refs were resolved against the official repositories.
 
 ## Minimum remaining user inputs
 
-1. GitHub, Vercel and Convex account access for this project. No usable CLI/keychain login was found; GitHub/Vercel connector options were offered, but a successful connection has not been confirmed. Browser control could not open the deployment dashboard in this session.
-2. Independent server credentials: Shopify `read_orders` access; a personal-account-capable Microsoft app client ID/secret and interactive delegated consent; an image API key with access and credit for reference-image edits. Store them privately in platform environment settings, not in chat or source control.
+1. Verify GitHub, Vercel and Convex project ownership and CLI access. Logged-in dashboard tabs are now present, but this project has not been published or deployed to those services.
+2. A Microsoft Entra directory where an application can be registered, followed by a personal-account-capable client ID/secret and delegated mailbox consent. The currently signed-in developer account showed AADSTS16000 against Microsoft Services and no usable directory. The displayed developer-login address differs from the connected business-mailbox address; do not assume they identify the same mailbox. Signing in with the verified business address reached Microsoft unusual-sign-in SMS verification and is waiting for the owner. Whether that account already has an Azure directory remains unverified. Also required: an image API key with access and credit for reference-image edits. Shopify app credentials are already configured privately on the local backend.
 3. One explicitly approved test mailbox address and one sample permitted for model processing/public demonstration. A real candidate run and linked attachment-send test must use these before production readiness is claimed.
 4. A phone with SDK 58-compatible Expo Go or a development build to complete physical-device login, image selection and cross-client synchronization validation.
 
@@ -30,7 +30,7 @@ The exact environment names, callbacks and deployment steps are in `DEPLOYMENT.m
 ## Follow-through once access is available
 
 - Connect the dedicated Convex Cloud project, deploy the backend and set auth/encryption variables. Provision the operator membership.
-- Bootstrap Shopify, authorize Microsoft through Settings, configure the model, and import exactly the chosen sample for the first live test.
+- Migrate the existing Shopify application credentials to Convex Cloud and run `connections:bootstrap` with `provider: "shopify"`; then run the safe `connections:verifyShopify` check. Authorize Microsoft through Settings, configure the model, and import exactly the chosen sample for the first live test.
 - Observe all three actual provider results. Inspect per-subject identity, hard specifications and source-photo mapping; record provider IDs and costs privately.
 - Reply to the approved incoming test message through the app. Check final edited body, chosen JPEG, Reply-To and original conversation. Exercise a known failure and reconcile its draft before any retry.
 - Publish the screened repo, observe GitHub Actions, deploy Web to Vercel and configure final origins/callbacks. Verify fresh login on the production URL.

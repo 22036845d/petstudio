@@ -24,6 +24,7 @@ import type * as pipeline from "../pipeline.js";
 import type * as providers_graph from "../providers/graph.js";
 import type * as providers_model from "../providers/model.js";
 import type * as providers_shopify from "../providers/shopify.js";
+import type * as providers_shopifyAuth from "../providers/shopifyAuth.js";
 import type * as providers_sourceImage from "../providers/sourceImage.js";
 import type * as settings from "../settings.js";
 import type * as sync from "../sync.js";
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   "providers/graph": typeof providers_graph;
   "providers/model": typeof providers_model;
   "providers/shopify": typeof providers_shopify;
+  "providers/shopifyAuth": typeof providers_shopifyAuth;
   "providers/sourceImage": typeof providers_sourceImage;
   settings: typeof settings;
   sync: typeof sync;
