@@ -8,6 +8,7 @@ import {
   compositionPrompt,
   CUSTOMER_BRIEF_RULES,
   customerSentences,
+  asksAboutPhotoSuitability,
   type BriefPoint,
   supportedBrief,
   hashBytes,
@@ -292,7 +293,7 @@ export const summarizeExisting = internalAction({
       );
       for (const [i, source] of chunk.entries()) {
         const point = answer[keys[i]!]!;
-        if (point.requested && point.textZh.trim())
+        if ((point.requested || asksAboutPhotoSuitability(source.quote)) && point.textZh.trim())
           result.push({ ...source, textZh: point.textZh.trim() });
       }
     }

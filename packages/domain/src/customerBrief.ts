@@ -18,6 +18,19 @@ export function customerSentences(messages: { id: string; text: string }[]) {
       .map((quote) => ({ sourceMessageId: m.id, quote })),
   );
 }
+// Explicit requests for a reply about the submitted photos also belong in the workbench.
+export function asksAboutPhotoSuitability(sentence: string) {
+  const photo = /\b(?:photos?|pictures?|images?)\b|照片|相片|相片兒/i.test(sentence);
+  const question =
+    /\b(?:let me know|can you|could you|please (?:confirm|check)|are these|will these|do these)\b|请确认|請確認|能否|能不能|可以吗|可以嗎|是否/i.test(
+      sentence,
+    );
+  const suitability =
+    /\b(?:okay|ok|suitable|usable|clear enough|good enough|work|will do)\b|合适|合適|适合|適合|能用|可用|够清晰|夠清晰/i.test(
+      sentence,
+    );
+  return photo && question && suitability;
+}
 const normalized = (text: string) =>
   text.normalize("NFKC").replace(/\s+/gu, " ").trim().toLowerCase();
 
