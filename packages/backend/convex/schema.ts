@@ -86,6 +86,9 @@ export const arrangement = v.object({
   designSelections: v.optional(v.array(designSelection)),
   softReferenceIds: v.optional(v.array(v.string())),
   frontReferenceId: v.optional(v.union(v.string(), v.null())),
+  customerBrief: v.optional(
+    v.array(v.object({ textZh: v.string(), quote: v.string(), sourceMessageId: v.string() })),
+  ),
   summaryZh: v.string(),
   requirements: v.array(v.object({ text: v.string(), sourceMessageId: v.string() })),
   assumptions: v.array(v.string()),
@@ -397,6 +400,7 @@ export default defineSchema({
     .index("by_artwork", ["artworkId", "createdAt"])
     .index("by_request", ["artworkId", "requestKey"]),
   candidates: defineTable(candidateFields)
+    .index("by_artwork_status", ["artworkId", "status"])
     .index("by_batch", ["batchId"])
     .index("by_status", ["status"]),
   settings: defineTable(settingsFields).index("by_workspace", ["workspace"]),

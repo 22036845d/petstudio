@@ -1,10 +1,15 @@
 "use node";
 import { v } from "convex/values";
+import { z } from "zod";
 import { loadSourceImage } from "./providers/sourceImage";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import {
   compositionPrompt,
+  CUSTOMER_BRIEF_RULES,
+  customerSentences,
+  type BriefPoint,
+  supportedBrief,
   hashBytes,
   drawingText,
   STUDIO_RULE_VERSION,
@@ -14,6 +19,7 @@ import {
 } from "@petstudio/domain";
 import {
   analyze,
+  jsonRequest,
   editImage,
   outputImages,
   type Reference,
@@ -230,6 +236,71 @@ export const generate = internalAction({
         error: e instanceof Error ? e.message : "图片生成失败",
       });
     }
+    return null;
+  },
+});
+
+export const summarizeExisting = internalAction({
+  args: { batchId: v.id("batches"), refresh: v.optional(v.boolean()) },
+  returns: v.null(),
+  handler: async (ctx, { batchId, refresh }) => {
+    const { snapshot, messages, artwork, siblings } = await ctx.runQuery(
+      internal.pipeline.sourceData,
+      {
+        batchId,
+      },
+    );
+    if (!snapshot.arrangement || (!refresh && snapshot.arrangement.customerBrief !== undefined))
+      return null;
+    const sources = messages.map((m) => ({ id: m._id, text: drawingText(m.text) }));
+    const sentences = customerSentences(sources);
+    const result: BriefPoint[] = [];
+    const decisions = z.object({ requested: z.boolean(), textZh: z.string() });
+    for (let start = 0; start < sentences.length; start += 24) {
+      const chunk = sentences.slice(start, start + 24);
+      const keys = chunk.map((_, i) => "S" + (i + 1));
+      const schema = z.object(Object.fromEntries(keys.map((key) => [key, decisions])));
+      const answer = schema.parse(
+        await jsonRequest({
+          model: snapshot.model,
+          messages: [
+            { role: "system", content: CUSTOMER_BRIEF_RULES },
+            {
+              role: "user",
+              content: JSON.stringify({
+                ...(siblings.length > 1
+                  ? {
+                      targetItem: drawingText(artwork.title),
+                      otherItems: siblings
+                        .filter((a) => a._id !== artwork._id)
+                        .map((a) => drawingText(a.title)),
+                    }
+                  : {}),
+                sentences: Object.fromEntries(chunk.map((s, i) => [keys[i]!, s.quote])),
+              }),
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "customer_email_sentences",
+              strict: true,
+              schema: z.toJSONSchema(schema, { target: "draft-7" }),
+            },
+          },
+        }),
+      );
+      for (const [i, source] of chunk.entries()) {
+        const point = answer[keys[i]!]!;
+        if (point.requested && point.textZh.trim())
+          result.push({ ...source, textZh: point.textZh.trim() });
+      }
+    }
+    await ctx.runMutation(internal.jobs.saveCustomerBrief, {
+      snapshotId: snapshot._id,
+      points: supportedBrief(result, sources),
+      refresh,
+    });
     return null;
   },
 });

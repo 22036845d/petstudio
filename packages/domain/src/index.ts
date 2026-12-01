@@ -13,6 +13,8 @@ import {
 export * from "./studioRules";
 import { HEAD_PORTRAIT_PROMPT, HEAD_LABELS } from "./headPortrait";
 export * from "./headPortrait";
+export * from "./customerBrief";
+import type { BriefPoint } from "./customerBrief";
 
 export const DEFAULT_REPLY =
   "I’d suggest this composition 👍🏻 It will look really beautiful when it’s painted, and the overall effect will be great. Would this be okay with you? 😊❤️";
@@ -273,6 +275,7 @@ export const studioArrangementSchema = arrangementSchema.extend({
 });
 export type DesignChoice = z.infer<typeof designChoiceSchema>;
 export type Arrangement = z.infer<typeof arrangementSchema> & {
+  customerBrief?: BriefPoint[];
   designSelections?: DesignChoice[];
   softReferenceIds?: string[];
   frontReferenceId?: string | null;

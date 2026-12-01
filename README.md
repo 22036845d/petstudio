@@ -23,6 +23,12 @@ The exact initial reply is:
 
 Editing changes only the current reply. **保存为默认回复** is a separate operation for future replies. An active editor is local state: image selection, template edits from another client and realtime subscriptions do not replace its text.
 
+## Reviewing and replying
+
+The Web workbench puts the purchased format, source-linked customer requests, three compositions and editable reply on one desktop screen. Click **选择** to mark a candidate or **选择并发送** to reply to the displayed source email with that candidate and the current editor text. Both send buttons share server-side attachment checks and delivery deduplication. A Gmail replay always shows its test recipient. Previous and next order controls follow the order list; the left and right arrow keys navigate outside text entry and image comparison. Each order keeps its own unsent reply in the current browser tab. The list shows private thumbnails of completed compositions.
+
+With the local development servers and synthetic test account running, `pnpm test:workbench` checks desktop viewport fit, a private list thumbnail and a double-click quick send against the synthetic mailbox.
+
 ## Current portrait rules and design library
 
 A 20 × 20 cm or store-equivalent 8 × 8 inch item with one pet and zero people uses the square head-and-shoulders preset. A purchased plain, Glass Christmas or Glass Garden option determines the decoration. Gift descriptions in the email have no effect on the purchase. The customer’s named photo, pose or framing takes precedence. A is the studio standard, B is closer around the eyes, and C includes more upper chest and white space. Each version uses the same primary photo and store template.

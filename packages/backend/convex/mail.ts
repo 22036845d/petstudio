@@ -5,6 +5,18 @@ import { internal } from "./_generated/api";
 import { artworkAccess, fail, bounded } from "./access";
 import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
 import { messageDoc, sendDoc, sendStatus, connectionDoc, orderDoc } from "./schema";
+import type { Doc } from "./_generated/dataModel";
+
+function belongsToCustomer(order: Doc<"orders">, source: Doc<"messages">) {
+  return (
+    source.workspace === order.workspace &&
+    source.orderId === order._id &&
+    (source.provider === "gmail"
+      ? matchesRelay(gmailBinding(order.workspace, source.internetMessageId), order, source)
+      : emailKey(source.from) === emailKey(order.customerEmail) &&
+        emailKey(source.from) !== emailKey(source.account))
+  );
+}
 export const target = query({
   args: { artworkId: v.id("artworks") },
   returns: v.union(
@@ -19,12 +31,20 @@ export const target = query({
   ),
   handler: async (ctx, a) => {
     const { artwork } = await artworkAccess(ctx, a.artworkId);
-    if ((await ctx.db.get(artwork.orderId))?.origin === "studioSample") return null;
-    const message = await ctx.db
+    const order = await ctx.db.get(artwork.orderId);
+    if (!order || order.workspace !== artwork.workspace || order.origin === "studioSample")
+      return null;
+    const messages = ctx.db
       .query("messages")
       .withIndex("by_order", (q) => q.eq("orderId", artwork.orderId))
-      .order("desc")
-      .first();
+      .order("desc");
+    let message: Doc<"messages"> | undefined;
+    for await (const candidate of messages) {
+      if (belongsToCustomer(order, candidate)) {
+        message = candidate;
+        break;
+      }
+    }
     if (!message) return null;
     const connection = await ctx.db
       .query("connections")
@@ -50,6 +70,7 @@ export const request = mutation({
     sourceMessageId: v.id("messages"),
     body: v.string(),
     intentKey: v.string(),
+    selectAndSend: v.optional(v.boolean()),
   },
   returns: v.id("sendAttempts"),
   handler: async (ctx, a) => {
@@ -86,13 +107,9 @@ export const request = mutation({
       fail("INVALID_CANDIDATE", "只能发送本画作已完成的构图");
     if (
       !source ||
-      source.orderId !== artwork.orderId ||
-      source.workspace !== user.workspace ||
       !order ||
-      (source.provider === "gmail"
-        ? !matchesRelay(gmailBinding(user.workspace, source.internetMessageId), order, source)
-        : emailKey(source.from) !== emailKey(order.customerEmail)) ||
-      (source.provider !== "gmail" && emailKey(source.from) === emailKey(source.account))
+      order.workspace !== user.workspace ||
+      !belongsToCustomer(order, source)
     )
       fail("INVALID_SOURCE", "必须回复本订单对应的顾客来信");
     const connection = await ctx.db
@@ -117,8 +134,11 @@ export const request = mutation({
         fail("ALREADY_SUBMITTED", "这批构图已有发送记录。请查看记录中的图片和正文。");
       return existing._id;
     }
-    if (artwork.selectedCandidate !== candidate._id)
-      fail("SELECTION_CHANGED", "当前所选构图已改变。请查看最新选择后再发送。");
+    if (artwork.selectedCandidate !== candidate._id) {
+      if (!a.selectAndSend)
+        fail("SELECTION_CHANGED", "当前所选构图已改变。请查看最新选择后再发送。");
+      await ctx.db.patch(artwork._id, { selectedCandidate: candidate._id });
+    }
     const id = await ctx.db.insert("sendAttempts", {
       workspace: user.workspace,
       artworkId: artwork._id,

@@ -309,6 +309,141 @@ describe("authorization and send intent", () => {
       }),
     ).rejects.toThrow();
   });
+  it("quick send atomically selects the clicked candidate, freezes the edited reply and deduplicates both buttons", async () => {
+    const f = await ready();
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.a._id });
+    const args = {
+      artworkId: f.art._id,
+      candidateId: f.b._id,
+      sourceMessageId: f.messageId,
+      body: "Click-time text 👍🏻\nSecond line",
+      intentKey: "card-B",
+      selectAndSend: true,
+    };
+    const [first, second] = await Promise.all([
+      f.owner.mutation(api.mail.request, args),
+      f.owner.mutation(api.mail.request, { ...args, intentKey: "second-tab" }),
+    ]);
+    expect(first).toBe(second);
+    expect(
+      await f.owner.mutation(api.mail.request, {
+        ...args,
+        intentKey: "editor",
+        selectAndSend: false,
+      }),
+    ).toBe(first);
+    await expect(
+      f.owner.mutation(api.mail.request, { ...args, candidateId: f.c._id, intentKey: "card-C" }),
+    ).rejects.toThrow("已有发送记录");
+    const d = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(d.artwork.selectedCandidate).toBe(f.b._id);
+    expect(d.artwork.customerApproval).toBe("pending");
+    expect(d.sends).toHaveLength(1);
+    expect(d.sends[0]).toMatchObject({
+      body: args.body,
+      sourceMessageId: f.messageId,
+      candidateId: f.b._id,
+      imageHash: "hash-B",
+      recipients: ["reply@example.test"],
+    });
+  });
+  it("keeps the original selection when quick send fails and targets the last verified inbound email", async () => {
+    const f = await ready();
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.a._id });
+    const outgoing = await f.t.run(async (ctx) => {
+      const message = await ctx.db.get(f.messageId);
+      const { _id, _creationTime, ...fields } = message!;
+      return ctx.db.insert("messages", {
+        ...fields,
+        receivedAt: fields.receivedAt + 10,
+        externalId: "our-notification",
+        from: fields.account,
+      });
+    });
+    expect((await f.owner.query(api.mail.target, { artworkId: f.art._id }))?.sourceMessageId).toBe(
+      f.messageId,
+    );
+    await expect(
+      f.owner.mutation(api.mail.request, {
+        artworkId: f.art._id,
+        candidateId: f.b._id,
+        sourceMessageId: outgoing,
+        body: "Hi",
+        intentKey: "invalid",
+        selectAndSend: true,
+      }),
+    ).rejects.toThrow("顾客来信");
+    const d = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(d.artwork.selectedCandidate).toBe(f.a._id);
+    expect(d.sends).toHaveLength(0);
+  });
+  it("uses completed private artwork covers and retains the prior selection when creating a new batch", async () => {
+    const f = await ready();
+    const cover = async () =>
+      (await f.owner.query(api.pipeline.list, { includeCovers: true }))[0]!.artworks[0]!
+        .coverCandidateId;
+    expect(await cover()).toBe(f.a._id);
+    await f.owner.mutation(api.pipeline.select, { candidateId: f.b._id });
+    expect(await cover()).toBe(f.b._id);
+    await f.t.run((ctx) => ctx.db.patch(f.batchId, { state: "ready" }));
+    await f.owner.mutation(api.pipeline.regenerate, {
+      artworkId: f.art._id,
+      notes: "More space",
+      requestKey: "new",
+    });
+    const result = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(result.artwork.selectedCandidate).toBe(f.b._id);
+    expect([f.a._id, f.b._id, f.c._id]).toContain(await cover());
+    await expect(
+      f.t.action(api.highDefinition.orderThumbnail, { candidateId: f.b._id }),
+    ).rejects.toThrow("登录");
+  });
+  it("builds customer summaries only from the original email and keeps the stored source separate from operator instructions", async () => {
+    const f = await ready(),
+      text = "Please keep the two pets together and remove the background.";
+    const batch = await f.t.run((ctx) => ctx.db.get(f.batchId));
+    await f.t.run(async (ctx) => {
+      await ctx.db.patch(f.messageId, { text });
+      await ctx.db.patch(batch!.snapshotId, {
+        notes: "STAFF_ONLY",
+        arrangement: {
+          summaryZh: "system assumption",
+          requirements: [],
+          assumptions: ["unsupported pose"],
+          subjects: [],
+          upgrades: [],
+          referenceAssetIds: [],
+          exclusions: [],
+          prohibitions: [],
+          placement: [],
+        },
+      });
+    });
+    const point = {
+      textZh: "保留两只宠物的合照，去掉背景。",
+      sourceMessageId: f.messageId,
+      quote: text,
+    };
+    vi.stubEnv("OPENAI_API_KEY", "test");
+    const fetcher = vi.fn(async (_url: unknown, init: RequestInit) => {
+      const body = JSON.parse(String(init.body));
+      expect(JSON.parse(body.messages[1].content)).toEqual({ sentences: { S1: text } });
+      return Response.json({
+        choices: [
+          {
+            message: { content: JSON.stringify({ S1: { requested: true, textZh: point.textZh } }) },
+          },
+        ],
+      });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    await f.t.action(internal.workers.summarizeExisting, { batchId: f.batchId });
+    await f.t.action(internal.workers.summarizeExisting, { batchId: f.batchId });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const data = await f.owner.query(api.pipeline.detail, { artworkId: f.art._id });
+    expect(data.snapshot?.arrangement?.customerBrief).toEqual([point]);
+    expect(data.sends).toHaveLength(0);
+  });
   it("selection never sends; send freezes the final edited body and selected attachment", async () => {
     const f = await ready();
     await f.owner.mutation(api.pipeline.select, { candidateId: f.b._id });

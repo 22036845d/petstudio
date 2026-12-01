@@ -14,19 +14,11 @@ import {
   photoSelectionReason,
   COMPOSE_PROMPT,
 } from "@petstudio/domain";
-import {
-  RefreshCw,
-  ArrowLeft,
-  Check,
-  Send,
-  Maximize2,
-  Sparkles,
-  Image,
-  ChevronRight,
-} from "lucide-react";
-import { PrivateImage, ImageCompare, useTask } from "./ui";
+import { RefreshCw, Check, Send, Maximize2, Sparkles, Image, ChevronRight } from "lucide-react";
+import { OrderNavigation, OrderSummary, type OrderList } from "./WorkbenchHeader";
+import { OrderCover, PrivateImage, ImageCompare, useTask } from "./ui";
 export function Orders() {
-  const data = useQuery(api.pipeline.list),
+  const data = useQuery(api.pipeline.list, { includeCovers: true }),
     sync = useMutation(api.sync.request),
     run = useQuery(api.sync.latest),
     connections = useQuery(api.connections.list),
@@ -110,7 +102,11 @@ export function Orders() {
           {data.flatMap(({ order, artworks }) =>
             artworks.map((a) => (
               <Link key={a._id} to="/artworks/$id" params={{ id: a._id }} className="order-row">
-                <div className="order-icon">{a.spec?.pets === 1 ? "🐾" : "✦"}</div>
+                <OrderCover
+                  candidateId={a.coverCandidateId}
+                  alt={order.number + " 的构图"}
+                  pending={a.status === "arranging" || a.status === "generating"}
+                />
                 <div>
                   <strong>
                     {order.number} <span>· 画作 {a.unitIndex + 1}</span>
@@ -135,24 +131,56 @@ export function Orders() {
 export function Workbench({ id }: { id: Id<"artworks"> }) {
   const data = useQuery(api.pipeline.detail, { artworkId: id }),
     settings = useQuery(api.settings.get),
-    target = useQuery(api.mail.target, { artworkId: id });
-  if (!data || !settings || target === undefined)
+    target = useQuery(api.mail.target, { artworkId: id }),
+    viewer = useQuery(api.members.me),
+    list = useQuery(api.pipeline.list, {});
+  if (!data || !settings || target === undefined || !viewer || !list)
     return <div className="loading">加载构图工作台…</div>;
-  return <WorkbenchLoaded data={data} settings={settings} target={target} />;
+  return (
+    <WorkbenchLoaded
+      key={viewer.subject + id}
+      data={data}
+      list={list}
+      settings={settings}
+      target={target}
+      draftKey={["petstudio.reply", viewer.subject, data.artwork.workspace, id].join(":")}
+    />
+  );
 }
 type Detail = NonNullable<ReturnType<typeof useQuery<typeof api.pipeline.detail>>>;
 type Target = NonNullable<ReturnType<typeof useQuery<typeof api.mail.target>>>;
+function localDraft(key: string) {
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function storeDraft(key: string, value: string | null) {
+  try {
+    if (value === null) window.sessionStorage.removeItem(key);
+    else window.sessionStorage.setItem(key, value);
+  } catch {
+    /* The open editor still holds the draft. */
+  }
+}
 function WorkbenchLoaded({
   data,
   settings,
   target,
+  draftKey,
+  list,
 }: {
+  list: OrderList;
+  draftKey: string;
   data: Detail;
   settings: { defaultReply: string };
   target: Target | null;
 }) {
-  const [body, setBody] = useState(settings.defaultReply || DEFAULT_REPLY),
-    [notes, setNotes] = useState(""),
+  const [body, setBody] = useState(
+      () => localDraft(draftKey) ?? (settings.defaultReply || DEFAULT_REPLY),
+    ),
+    [notes, setNotes] = useState(data.artwork.operatorNotes ?? ""),
     [zoom, setZoom] = useState<Id<"candidates"> | null>(null),
     [batchId, setBatchId] = useState<Id<"batches"> | null>(null),
     [saved, setSaved] = useState(false);
@@ -164,8 +192,7 @@ function WorkbenchLoaded({
     save = useMutation(api.settings.save),
     check = useMutation(api.mail.check),
     retrySend = useMutation(api.mail.retry);
-  const sending = useRef(false),
-    intent = useRef(crypto.randomUUID());
+  const sending = useRef(false);
   const currentBatch = batchId ?? data.artwork.latestBatch,
     candidates = data.candidates
       .filter((c) => c.batchId === currentBatch)
@@ -177,238 +204,240 @@ function WorkbenchLoaded({
   const snapshot = batchId && batchId !== data.artwork.latestBatch ? historical : data.snapshot;
   const head = isHeadPortraitVersion(snapshot?.studioRuleVersion);
   const primary = head ? snapshot?.arrangement?.subjects[0] : null;
-  const selected = data.candidates.find((c) => c._id === data.artwork.selectedCandidate);
-  const existing = selected
-    ? data.sends.find(
-        (s) => s.batchId === selected.batchId && s.sourceMessageId === target?.sourceMessageId,
-      )
-    : undefined;
+  const selected = candidates.find((c) => c._id === data.artwork.selectedCandidate);
+  const existing = data.sends.find(
+    (s) => s.batchId === currentBatch && s.sourceMessageId === target?.sourceMessageId,
+  );
+  const unavailable = !target?.mailboxConnected || !body.trim() || task.busy || Boolean(existing);
+  function submit(candidateId: Id<"candidates">, selectAndSend = false) {
+    if (!target || unavailable || sending.current) return;
+    sending.current = true;
+    const request = {
+      artworkId: data.artwork._id,
+      candidateId,
+      sourceMessageId: target.sourceMessageId,
+      body,
+      intentKey: crypto.randomUUID(),
+      selectAndSend,
+    };
+    void task.run(async () => {
+      try {
+        await send(request);
+        // Keep newer text if the operator continued typing while the server accepted the click.
+        if (localDraft(draftKey) === request.body) storeDraft(draftKey, null);
+      } finally {
+        sending.current = false;
+      }
+    });
+  }
   return (
     <div className="page workbench">
-      <Link to="/" className="back">
-        <ArrowLeft size={15} /> 返回订单
-      </Link>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">COMPOSITION WORKBENCH</span>
-          <h1>
-            {data.order.number} <span>· 构图提案</span>
-          </h1>
-          <p>
-            {data.artwork.spec
-              ? `${data.artwork.spec.width} × ${data.artwork.spec.height} ${data.artwork.spec.unit} · ${data.artwork.spec.pets} 只宠物 / ${data.artwork.spec.people} 位人物`
-              : data.artwork.error}
-          </p>
-        </div>
-        <span className={`badge ${data.artwork.status}`}>{orderLabels[data.artwork.status]}</span>
-      </div>
-      <div className="section-heading">
-        <h2>先选一张喜欢的构图</h2>
-        {data.batches.length > 1 && (
-          <select
-            aria-label="生成批次"
-            value={currentBatch}
-            onChange={(e) => setBatchId(e.target.value as Id<"batches">)}
-          >
-            {data.batches.map((b, i) => (
-              <option key={b._id} value={b._id}>
-                批次 {data.batches.length - i} · {new Date(b.createdAt).toLocaleString()}
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
-      <div className="candidates">
-        {(["A", "B", "C"] as const).map((label) => {
-          const c = candidates.find((x) => x.label === label);
-          return (
-            <article
-              key={label}
-              className={`candidate ${c && selected?._id === c._id ? "selected" : ""}`}
+      <div className="work-surface">
+        <OrderNavigation list={list} orderId={data.order._id} paused={Boolean(zoom) || task.busy} />
+        <OrderSummary
+          key={snapshot?._id ?? currentBatch}
+          order={data.order}
+          artwork={data.artwork}
+          snapshot={snapshot}
+          messages={data.messages}
+        />
+        <div className="section-heading">
+          <h2>先选一张喜欢的构图</h2>
+          {data.batches.length > 1 && (
+            <select
+              aria-label="生成批次"
+              value={currentBatch}
+              onChange={(e) => setBatchId(e.target.value as Id<"batches">)}
             >
-              <div className="candidate-image">
-                {c?.status === "completed" ? (
-                  <PrivateImage
-                    thumbnail
-                    key={c._id}
-                    candidateId={c._id}
-                    alt={`候选 ${label}`}
-                    onClick={() => setZoom(c._id)}
-                  />
-                ) : (
-                  <div className="image-placeholder">
-                    <Sparkles size={30} />
-                    <strong>
-                      {c?.status === "failed"
-                        ? "本张生成失败"
-                        : c?.status === "generating"
-                          ? "正在构图…"
-                          : data.artwork.status === "waiting"
-                            ? "等待可用照片"
-                            : "排队处理中"}
-                    </strong>
-                    <small>{c?.error ?? "照片齐备后自动开始"}</small>
-                  </div>
-                )}
-                <span className="candidate-letter">{label}</span>
-                {c?.status === "completed" && (
-                  <button
-                    className="zoom"
-                    aria-label={`放大候选 ${label}`}
-                    onClick={() => setZoom(c._id)}
-                  >
-                    <Maximize2 size={17} />
-                  </button>
-                )}
-              </div>
-              <div className="candidate-caption">
-                <div>
-                  <strong>
-                    {head
-                      ? HEAD_LABELS[label]
-                      : label === "A"
-                        ? "平衡布局"
-                        : label === "B"
-                          ? "紧凑布局"
-                          : "舒展布局"}
-                  </strong>
-                  <small>
-                    {c?.status === "completed"
-                      ? c.delivery
-                        ? "高清 · " + c.delivery.width + " × " + c.delivery.height
-                        : "已生成 · 点击图片对照"
-                      : "独立任务 · 保留其他结果"}
-                  </small>
+              {data.batches.map((b, i) => (
+                <option key={b._id} value={b._id}>
+                  批次 {data.batches.length - i} · {new Date(b.createdAt).toLocaleString()}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <div className="candidates">
+          {(["A", "B", "C"] as const).map((label) => {
+            const c = candidates.find((x) => x.label === label);
+            return (
+              <article
+                key={label}
+                className={`candidate ${c && selected?._id === c._id ? "selected" : ""}`}
+              >
+                <div className="candidate-image">
+                  {c?.status === "completed" ? (
+                    <PrivateImage
+                      thumbnail
+                      key={c._id}
+                      candidateId={c._id}
+                      alt={`候选 ${label}`}
+                      onClick={() => setZoom(c._id)}
+                    />
+                  ) : (
+                    <div className="image-placeholder">
+                      <Sparkles size={30} />
+                      <strong>
+                        {c?.status === "failed"
+                          ? "本张生成失败"
+                          : c?.status === "generating"
+                            ? "正在构图…"
+                            : data.artwork.status === "waiting"
+                              ? "等待可用照片"
+                              : "排队处理中"}
+                      </strong>
+                      <small>{c?.error ?? "照片齐备后自动开始"}</small>
+                    </div>
+                  )}
+                  <span className="candidate-letter">{label}</span>
+                  {c?.status === "completed" && (
+                    <button
+                      className="zoom"
+                      aria-label={`放大候选 ${label}`}
+                      onClick={() => setZoom(c._id)}
+                    >
+                      <Maximize2 size={17} />
+                    </button>
+                  )}
                 </div>
-                {c?.status === "completed" ? (
-                  <button
-                    className={selected?._id === c._id ? "selected-button" : ""}
-                    disabled={task.busy}
-                    onClick={() => void task.run(() => select({ candidateId: c._id }))}
-                  >
-                    {selected?._id === c._id ? (
-                      <>
-                        <Check size={14} /> 已选
-                      </>
-                    ) : (
-                      "选择"
-                    )}
-                  </button>
-                ) : c?.status === "failed" ? (
-                  <button
-                    disabled={task.busy}
-                    onClick={() => void task.run(() => retry({ candidateId: c._id }))}
-                  >
-                    重试本张
-                  </button>
-                ) : null}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <section className="reply-panel">
-        <div className="reply-heading">
-          <div className="step">2</div>
-          <div>
-            <h2>写下建议，回复顾客</h2>
-            <p>选图不会发信。点击发送后，将回复下面这封顾客来信。</p>
-          </div>
+                <div className="candidate-caption">
+                  <div>
+                    <strong>
+                      {head
+                        ? HEAD_LABELS[label]
+                        : label === "A"
+                          ? "平衡布局"
+                          : label === "B"
+                            ? "紧凑布局"
+                            : "舒展布局"}
+                    </strong>
+                    <small>
+                      {c?.status === "completed"
+                        ? c.delivery
+                          ? "高清 · " + c.delivery.width + " × " + c.delivery.height
+                          : "已生成 · 点击图片对照"
+                        : "独立任务 · 保留其他结果"}
+                    </small>
+                  </div>
+                  {c?.status === "completed" ? (
+                    <div className="candidate-actions">
+                      <button
+                        className="quick-send"
+                        disabled={unavailable}
+                        title={
+                          existing
+                            ? "本批已有回复记录"
+                            : !target?.mailboxConnected
+                              ? "尚无可回复的已连接邮箱"
+                              : "将此图与当前英文正文回复到下方原邮件"
+                        }
+                        onClick={() => submit(c._id, true)}
+                      >
+                        <Send size={13} />
+                        选择并发送
+                      </button>
+                      <button
+                        aria-pressed={selected?._id === c._id}
+                        className={selected?._id === c._id ? "selected-button" : ""}
+                        disabled={task.busy}
+                        onClick={() => void task.run(() => select({ candidateId: c._id }))}
+                      >
+                        {selected?._id === c._id ? (
+                          <>
+                            <Check size={14} /> 已选
+                          </>
+                        ) : (
+                          "选择"
+                        )}
+                      </button>
+                    </div>
+                  ) : c?.status === "failed" ? (
+                    <button
+                      disabled={task.busy}
+                      onClick={() => void task.run(() => retry({ candidateId: c._id }))}
+                    >
+                      重试本张
+                    </button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
         </div>
-        <div className="reply-layout">
-          <div className="send-context">
-            {selected && (
-              <div className="selected-preview">
-                <PrivateImage thumbnail key={selected._id} candidateId={selected._id} />
+        <section className="reply-panel">
+          <div className="reply-layout">
+            <div className="send-context">
+              {selected && (
+                <div className="selected-preview">
+                  <PrivateImage thumbnail key={selected._id} candidateId={selected._id} />
+                </div>
+              )}
+              <div className="reply-address">
+                <h2>回复原邮件</h2>
+                <dl>
+                  <dt>收件人</dt>
+                  <dd>
+                    {target?.gmailTest && <span className="test-mail">Gmail 测试 · </span>}
+                    {target?.recipients.join(", ") ??
+                      (data.order.origin === "studioSample"
+                        ? "私有试构图，未关联顾客原邮件"
+                        : "无可回复顾客来信")}
+                  </dd>
+                  <dt>主题</dt>
+                  <dd title={target?.subject}>{target?.subject ?? "—"}</dd>
+                  <dt>附件</dt>
+                  <dd>
+                    {selected ? "候选 " + selected.label : "待选构图"} · {data.order.number} · 画作{" "}
+                    {data.artwork.unitIndex + 1}
+                  </dd>
+                </dl>
+                {target && !target.mailboxConnected && (
+                  <small className="error">邮箱尚未接通</small>
+                )}
               </div>
-            )}
-            <dl>
-              <dt>订单</dt>
-              <dd>
-                {data.order.number} · 画作 {data.artwork.unitIndex + 1}
-              </dd>
-              <dt>实际收件人</dt>
-              <dd>
-                {target?.gmailTest && "Gmail 测试回复 · "}
-                {target?.recipients.join(", ") ??
-                  (data.order.origin === "studioSample"
-                    ? "私有试构图，未关联顾客原邮件"
-                    : "无可回复顾客来信")}
-              </dd>
-              {target && !target.mailboxConnected && <dd>邮箱尚未接通，可先选图并编辑回复。</dd>}
-              <dt>原邮件主题</dt>
-              <dd>{target?.subject ?? "—"}</dd>
-              <dt>所选构图</dt>
-              <dd>
-                {selected
-                  ? `候选 ${selected.label} · ${(selected.delivery?.hash ?? selected.contentHash)?.slice(0, 10)}`
-                  : "请先选择一张构图"}
-              </dd>
-            </dl>
-          </div>
-          <div>
-            <label htmlFor="reply">英文回复正文</label>
-            <textarea
-              id="reply"
-              className="reply-text"
-              value={body}
-              onChange={(e) => {
-                setBody(e.target.value);
-                setSaved(false);
-              }}
-            />
-            <div className="reply-actions">
-              <button
-                className="text-button"
-                onClick={() =>
-                  void task.run(async () => {
-                    await save({ defaultReply: body });
-                    setSaved(true);
-                  })
-                }
-              >
-                {saved ? "已保存，供未来新回复使用" : "保存为默认回复"}
-              </button>
-              <button
-                className="primary"
-                disabled={
-                  !selected ||
-                  !target?.mailboxConnected ||
-                  !body.trim() ||
-                  task.busy ||
-                  Boolean(existing)
-                }
-                onClick={() => {
-                  if (!selected || !target || sending.current) return;
-                  sending.current = true;
-                  void task.run(async () => {
-                    try {
-                      await send({
-                        artworkId: data.artwork._id,
-                        candidateId: selected._id,
-                        sourceMessageId: target.sourceMessageId,
-                        body,
-                        intentKey: intent.current,
-                      });
-                    } finally {
-                      sending.current = false;
-                    }
-                  });
-                }}
-              >
-                <Send size={16} />
-                {existing ? sendLabels[existing.status] : "发送回复与所选图片"}
-              </button>
             </div>
-            <small>当前编辑只影响这封邮件。顾客确认构图的状态仍为「待确认」。</small>
+            <div>
+              <label htmlFor="reply">英文回复正文</label>
+              <textarea
+                id="reply"
+                className="reply-text"
+                value={body}
+                onChange={(e) => {
+                  setBody(e.target.value);
+                  storeDraft(draftKey, e.target.value);
+                  setSaved(false);
+                }}
+              />
+              <div className="reply-actions">
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    void task.run(async () => {
+                      await save({ defaultReply: body });
+                      setSaved(true);
+                    })
+                  }
+                >
+                  {saved ? "已保存，供未来新回复使用" : "保存为默认回复"}
+                </button>
+                <button
+                  className="primary"
+                  disabled={!selected || unavailable}
+                  onClick={() => selected && submit(selected._id)}
+                >
+                  <Send size={16} />
+                  {existing ? sendLabels[existing.status] : "发送回复与所选图片"}
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
-      {task.error && (
-        <div className="notice error" role="alert">
-          {task.error}
-        </div>
-      )}
+          {task.error && (
+            <p className="error" role="alert">
+              {task.error}
+            </p>
+          )}
+        </section>
+      </div>
       <section className="source-panel">
         <div className="section-heading">
           <div>

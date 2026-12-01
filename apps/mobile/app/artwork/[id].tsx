@@ -44,7 +44,9 @@ function Editor({
     [saved, setSaved] = useState(false);
   const sending = useRef(false),
     key = useRef<string | null>(null);
-  const chosen = data.candidates.find((c) => c._id === data.artwork.selectedCandidate),
+  const chosen = data.candidates.find(
+      (c) => c.batchId === data.artwork.latestBatch && c._id === data.artwork.selectedCandidate,
+    ),
     candidates = data.candidates
       .filter((c) => c.batchId === data.artwork.latestBatch)
       .sort((a, b) => a.label.localeCompare(b.label)),

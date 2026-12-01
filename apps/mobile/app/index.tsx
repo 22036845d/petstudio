@@ -6,7 +6,7 @@ import { orderLabels } from "@petstudio/domain";
 import { Button, s, useTask } from "../src/ui";
 import { authClient } from "../src/auth";
 export default function Orders() {
-  const orders = useQuery(api.pipeline.list),
+  const orders = useQuery(api.pipeline.list, {}),
     sync = useMutation(api.sync.request),
     run = useQuery(api.sync.latest),
     settings = useQuery(api.settings.get),

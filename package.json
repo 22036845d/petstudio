@@ -17,6 +17,7 @@
     "build": "turbo build --filter=@petstudio/web",
     "setup:local": "node scripts/setup-local.mjs",
     "test:integration": "node scripts/integration.mjs",
+    "test:workbench": "node scripts/workbench-ui.mjs",
     "test:e2e": "node scripts/e2e.mjs",
     "init:local": "node scripts/init-local.mjs",
     "dev:backend:slow": "DATABASE_UDF_USER_TIMEOUT_SECONDS=10 pnpm --filter @petstudio/backend dev",

@@ -49,11 +49,37 @@ export const arranged = internalMutation({
       arrangement: result,
       ...(layers ? { headLayers: layers } : {}),
     });
+    if (result.customerBrief === undefined)
+      await ctx.scheduler.runAfter(0, internal.workers.summarizeExisting, { batchId });
     await ctx.db.patch(batchId, { state: "generating" });
     const art = await ctx.db.get(batch.artworkId);
     if (art?.latestBatch === batchId) await ctx.db.patch(art._id, { status: "generating" });
     await ctx.scheduler.runAfter(0, internal.jobs.dispatch, {});
     return true;
+  },
+});
+// Enrich the operator display for snapshots generated before customer summaries existed.
+export const saveCustomerBrief = internalMutation({
+  args: {
+    snapshotId: v.id("snapshots"),
+    refresh: v.optional(v.boolean()),
+    points: v.array(
+      v.object({ textZh: v.string(), sourceMessageId: v.string(), quote: v.string() }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, { snapshotId, points, refresh }) => {
+    const snap = await ctx.db.get(snapshotId);
+    if (
+      snap?.arrangement &&
+      (refresh || snap.arrangement.customerBrief === undefined) &&
+      points.every((p) => snap.messageIds.some((id) => id === p.sourceMessageId))
+    ) {
+      await ctx.db.patch(snapshotId, {
+        arrangement: { ...snap.arrangement, customerBrief: points },
+      });
+    }
+    return null;
   },
 });
 export const arrangementFailed = internalMutation({
@@ -179,7 +205,7 @@ export const finishHd = internalMutation({
       error: undefined,
     });
     const art = await ctx.db.get(c.artworkId);
-    if (art?.latestBatch === c.batchId)
+    if (art?.latestBatch === c.batchId && art.status !== "submitted")
       await ctx.db.patch(art._id, { status: "ready", error: undefined });
     if (peers.every((p) => p._id === c._id || p.status === "completed"))
       await ctx.db.patch(c.batchId, { state: "ready" });

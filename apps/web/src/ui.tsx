@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { FullscreenModal } from "./FullscreenModal";
 import { useAction } from "convex/react";
 import { api } from "@petstudio/backend/api";
@@ -37,6 +37,7 @@ export function PrivateImage({
   downloadName,
   thumbnail,
   fullSize,
+  orderCover,
   onClick,
 }: {
   assetId?: Id<"assets">;
@@ -46,9 +47,11 @@ export function PrivateImage({
   downloadName?: string;
   thumbnail?: boolean;
   fullSize?: boolean;
+  orderCover?: boolean;
   onClick?: () => void;
 }) {
   const read = useAction(api.files.read);
+  const cover = useAction(api.highDefinition.orderThumbnail);
   const id = assetId ?? candidateId ?? designId;
   const [loaded, setLoaded] = useState<{ id: typeof id; src?: string; error?: string }>();
   const src = loaded?.id === id ? loaded?.src : undefined,
@@ -56,7 +59,11 @@ export function PrivateImage({
   useEffect(() => {
     let active = true,
       url = "";
-    void read({ assetId, candidateId, designId, thumbnail })
+    const request =
+      orderCover && candidateId
+        ? cover({ candidateId })
+        : read({ assetId, candidateId, designId, thumbnail });
+    void request
       .then((data) => {
         url = URL.createObjectURL(new Blob([data.bytes], { type: data.contentType }));
         if (active) setLoaded({ id, src: url });
@@ -69,7 +76,7 @@ export function PrivateImage({
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [assetId, candidateId, designId, id, read, thumbnail]);
+  }, [assetId, candidateId, designId, id, read, thumbnail, orderCover, cover]);
   return error ? (
     <div className="image-placeholder error">{error}</div>
   ) : src ? (
@@ -89,6 +96,41 @@ export function PrivateImage({
     </>
   ) : (
     <div className="image-placeholder pulse">加载图片…</div>
+  );
+}
+export function OrderCover({
+  candidateId,
+  alt,
+  pending,
+}: {
+  candidateId?: Id<"candidates">;
+  alt: string;
+  pending: boolean;
+}) {
+  const ref = useRef<HTMLDivElement>(null),
+    [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current || visible) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "160px" },
+    );
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [visible]);
+  return (
+    <div ref={ref} className="order-cover">
+      {candidateId ? (
+        visible && <PrivateImage key={candidateId} candidateId={candidateId} orderCover alt={alt} />
+      ) : (
+        <span>{pending ? "生成中" : "暂无构图"}</span>
+      )}
+    </div>
   );
 }
 // ImageViewer interaction adapted from mikecann/decorate-with-convex (MIT).

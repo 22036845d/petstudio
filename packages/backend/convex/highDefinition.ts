@@ -1,7 +1,7 @@
 "use node";
 import { v } from "convex/values";
 import { hashBytes } from "@petstudio/domain";
-import { internalAction } from "./_generated/server";
+import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { hdImage, HD_PROFILE } from "./providers/hdImage";
 import sharp from "sharp";
@@ -56,5 +56,20 @@ export const prepare = internalAction({
       });
     }
     return null;
+  },
+});
+
+export const orderThumbnail = action({
+  args: { candidateId: v.id("candidates") },
+  returns: v.object({ bytes: v.bytes(), contentType: v.string() }),
+  handler: async (ctx, { candidateId }): Promise<{ bytes: ArrayBuffer; contentType: string }> => {
+    const source = await ctx.runQuery(internal.files.allowed, { candidateId, thumbnail: true });
+    const file = await ctx.storage.get(source);
+    if (!file) throw Error("构图预览文件缺失");
+    const thumb = await sharp(Buffer.from(await file.arrayBuffer()))
+      .resize(160, 160, { fit: "contain", background: "white" })
+      .webp({ quality: 78 })
+      .toBuffer();
+    return { bytes: new Uint8Array(thumb).buffer, contentType: "image/webp" };
   },
 });

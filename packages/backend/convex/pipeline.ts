@@ -224,7 +224,6 @@ export async function createBatch(
   await ctx.db.patch(artwork._id, {
     latestSnapshot: snapshotId,
     latestBatch: batchId,
-    selectedCandidate: undefined,
     status: "arranging",
     error: undefined,
     updatedAt: Date.now(),
@@ -401,23 +400,72 @@ export const regenerate = mutation({
   },
 });
 export const list = query({
-  args: {},
-  returns: v.array(v.object({ order: orderDoc, artworks: v.array(artworkDoc) })),
-  handler: async (ctx) => {
+  args: { includeCovers: v.optional(v.boolean()) },
+  returns: v.array(
+    v.object({
+      order: orderDoc,
+      artworks: v.array(
+        v.object({
+          ...artworkDoc.fields,
+          coverCandidateId: v.optional(v.id("candidates")),
+        }),
+      ),
+    }),
+  ),
+  handler: async (
+    ctx,
+    { includeCovers },
+  ): Promise<
+    {
+      order: Doc<"orders">;
+      artworks: (Doc<"artworks"> & { coverCandidateId?: Id<"candidates"> })[];
+    }[]
+  > => {
     const { workspace } = await member(ctx);
     const orders = await ctx.db
       .query("orders")
       .withIndex("by_workspace", (q) => q.eq("workspace", workspace))
       .order("desc")
       .take(100);
-    return await Promise.all(
-      orders.map(async (order) => ({
-        order,
-        artworks: await ctx.db
+    return Promise.all(
+      orders.map(async (order) => {
+        const artworks = await ctx.db
           .query("artworks")
           .withIndex("by_order", (q) => q.eq("orderId", order._id))
-          .collect(),
-      })),
+          .collect();
+        if (!includeCovers) return { order, artworks };
+        return {
+          order,
+          artworks: await Promise.all(
+            artworks.map(async (art) => {
+              const current = art.latestBatch
+                ? await ctx.db
+                    .query("candidates")
+                    .withIndex("by_batch", (q) => q.eq("batchId", art.latestBatch!))
+                    .collect()
+                : [];
+              const ready = current.filter(
+                (c) =>
+                  c.status === "completed" && c.workspace === workspace && c.artworkId === art._id,
+              );
+              const cover =
+                ready.find((c) => c._id === art.selectedCandidate) ??
+                ready.sort((a, b) => a.label.localeCompare(b.label))[0] ??
+                (await ctx.db
+                  .query("candidates")
+                  .withIndex("by_artwork_status", (q) =>
+                    q.eq("artworkId", art._id).eq("status", "completed"),
+                  )
+                  .order("desc")
+                  .first());
+              return {
+                ...art,
+                coverCandidateId: cover?.workspace === workspace ? cover._id : undefined,
+              };
+            }),
+          ),
+        };
+      }),
     );
   },
 });
