@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   chooseHeadTemplates,
+  photoSelectionReason,
   normalizeSpec,
   optionThemes,
   usesHeadPortrait,
@@ -115,4 +116,12 @@ describe("purchased square pet portrait", () => {
       ),
     ).toThrow("57");
   });
+});
+
+it("keeps an operator-only choice distinct from a genuine customer quote in earlier snapshots", () => {
+  const r = "顾客指定「use photo 3」。";
+  expect(photoSelectionReason(r, "use photo 3", [{ text: "Here are the photos." }])).toBe(
+    "订单或工作室补充说明指定「use photo 3」。",
+  );
+  expect(photoSelectionReason(r, "use photo 3", [{ text: "please use photo 3" }])).toBe(r);
 });

@@ -1,4 +1,4 @@
-import { THEME_NAMES, HEAD_LABELS } from "@petstudio/domain";
+import { THEME_NAMES, HEAD_LABELS, photoSelectionReason } from "@petstudio/domain";
 import { useRef, useState } from "react";
 import { ScrollView, Text, TextInput, View, Modal, Pressable } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -182,7 +182,13 @@ function Editor({
                   )?.name
                 }
               </Text>
-              <Text style={s.body}>{data.snapshot.arrangement.subjects[0].reason}</Text>
+              <Text style={s.body}>
+                {photoSelectionReason(
+                  data.snapshot.arrangement.subjects[0].reason,
+                  data.snapshot.notes,
+                  data.messages,
+                )}
+              </Text>
             </View>
           )}
         {data.snapshot?.notes && <Text style={s.meta}>{data.snapshot.notes}</Text>}

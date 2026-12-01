@@ -10,6 +10,7 @@ import {
   DEFAULT_REPLY,
   THEME_NAMES,
   HEAD_LABELS,
+  photoSelectionReason,
   COMPOSE_PROMPT,
 } from "@petstudio/domain";
 import {
@@ -426,7 +427,7 @@ function WorkbenchLoaded({
                   <strong>
                     主照片 · {data.assets.find((a) => a._id === primary.primaryAssetId)?.name}
                   </strong>
-                  <p>{primary.reason}</p>
+                  <p>{photoSelectionReason(primary.reason, snapshot?.notes, data.messages)}</p>
                 </figcaption>
               </figure>
             )}
@@ -499,7 +500,10 @@ function WorkbenchLoaded({
                     <small>
                       {snapshot?.arrangement?.subjects
                         .filter((s) => s.assetIds.includes(a._id))
-                        .map((s) => `${s.description} · ${s.reason}`)
+                        .map(
+                          (s) =>
+                            `${s.description} · ${photoSelectionReason(s.reason, snapshot?.notes, data.messages)}`,
+                        )
                         .join("；") ||
                         snapshot?.arrangement?.exclusions.find((x) => x.assetId === a._id)
                           ?.reason ||

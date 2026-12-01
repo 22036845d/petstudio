@@ -159,3 +159,16 @@ export function chooseHeadTemplates(
     };
   });
 }
+
+// Older snapshots attributed an explicit staff note to the customer. Keep the stored
+// evidence intact and label it from the note and actual message text when displaying it.
+export function photoSelectionReason(
+  reason: string,
+  notes: string | undefined,
+  messages: ReadonlyArray<{ text: string }>,
+) {
+  const quote = /^顾客指定「([^」]+)」/.exec(reason)?.[1];
+  if (!quote || !notes?.includes(quote) || messages.some((m) => m.text.includes(quote)))
+    return reason;
+  return reason.replace(/^顾客指定/, "订单或工作室补充说明指定");
+}
