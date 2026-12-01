@@ -4,7 +4,7 @@ A composition and email reply workspace for Uncle Pet Museum. Shopify supplies p
 
 **Current verification.** The local and hosted Convex backends read a real Shopify order through a dedicated read-only app. A private test copy of the associated Outlook request reached Gmail with its reference photo. Importing that Gmail message and the purchased specification automatically produced three distinct OpenAI image edits. The preview below shows the operator-authorized sample. The production Convex deployment also authenticated to Gmail via IMAP and SMTP, and a direct sync reused the same batch. An operator click starts the actual test reply. See [verification](docs/VERIFICATION.md) and the [Gmail test setup](docs/GMAIL-TEST.md).
 
-[Production workspace](https://petstudio-lyart.vercel.app) · [Public example](https://petstudio-lyart.vercel.app/demo) · [30-second screen recording](docs/demo-media/public-gallery.webm) · [GitHub Actions](https://github.com/22036845d/petstudio/actions)
+[Production workspace](https://petstudio-lyart.vercel.app) · [Public example](https://petstudio-lyart.vercel.app/demo) · [30-second screen recording](https://petstudio-lyart.vercel.app/demo-media/public-gallery.webm) · [GitHub Actions](https://github.com/22036845d/petstudio/actions)
 
 ![Reference photo and three independently generated composition candidates](docs/demo-media/composition-example.jpg)
 

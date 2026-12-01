@@ -53,6 +53,7 @@ export function PublicDemo() {
         </div>
       </section>
       <footer>
+        <a href="/demo-media/public-gallery.webm">观看 30 秒对照录屏 ↗</a>
         <a href="https://github.com/22036845d/petstudio">GitHub 源代码 ↗</a>
       </footer>
       <FullscreenModal open={active !== null} onClose={() => setActive(null)}>

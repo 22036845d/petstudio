@@ -1,6 +1,6 @@
 # Three-minute PetStudio demonstration
 
-The [public gallery](https://petstudio-lyart.vercel.app/demo) shows a real two-dog reference and the three generated compositions. Anyone can open, enlarge and compare them. A [30-second recording](demo-media/public-gallery.webm) shows all three comparisons in the deployed public gallery. The [signed-in workspace](https://petstudio-lyart.vercel.app) runs the order and reply flow below. Its Gmail test recipient is the studio mailbox.
+The [public gallery](https://petstudio-lyart.vercel.app/demo) shows a real two-dog reference and the three generated compositions. Anyone can open, enlarge and compare them. A [30-second recording](https://petstudio-lyart.vercel.app/demo-media/public-gallery.webm) shows all three comparisons in the deployed public gallery. The [signed-in workspace](https://petstudio-lyart.vercel.app) runs the order and reply flow below. Its Gmail test recipient is the studio mailbox.
 
 | Time      | What to show                                                                                                                                                                                                                                                    |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
