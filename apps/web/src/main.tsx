@@ -107,7 +107,7 @@ function TestBanner() {
   const settings = useQuery(api.settings.get);
   return settings?.mode === "test" ? (
     <div className="notice test-banner" style={{ margin: "8px 24px", padding: "5px 12px" }}>
-      测试工作区 · 图片为合成测试素材，不是 AI 生成结果；不会向真实顾客发测试邮件。
+      本地示例工作区 · 使用合成素材，邮件仅用于模拟。
     </div>
   ) : null;
 }

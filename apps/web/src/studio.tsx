@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "@petstudio/backend/api";
 import type { Id, Doc } from "@petstudio/backend/dataModel";
+import { studioText } from "./orderDisplay";
 import { DesignLibrary } from "./DesignLibrary";
 import {
   orderLabels,
@@ -104,12 +105,12 @@ export function Orders() {
               <Link key={a._id} to="/artworks/$id" params={{ id: a._id }} className="order-row">
                 <OrderCover
                   candidateId={a.coverCandidateId}
-                  alt={order.number + " 的构图"}
+                  alt={studioText(order.number) + " 的构图"}
                   pending={a.status === "arranging" || a.status === "generating"}
                 />
                 <div>
                   <strong>
-                    {order.number} <span>· 画作 {a.unitIndex + 1}</span>
+                    {studioText(order.number)} <span>· 画作 {a.unitIndex + 1}</span>
                   </strong>
                   <p>
                     {a.spec
@@ -167,7 +168,7 @@ function storeDraft(key: string, value: string | null) {
 function WorkbenchLoaded({
   data,
   settings,
-  target,
+  target: latestTarget,
   draftKey,
   list,
 }: {
@@ -180,7 +181,7 @@ function WorkbenchLoaded({
   const [body, setBody] = useState(
       () => localDraft(draftKey) ?? (settings.defaultReply || DEFAULT_REPLY),
     ),
-    [notes, setNotes] = useState(data.artwork.operatorNotes ?? ""),
+    [notes, setNotes] = useState<string | null>(null),
     [zoom, setZoom] = useState<Id<"candidates"> | null>(null),
     [batchId, setBatchId] = useState<Id<"batches"> | null>(null),
     [saved, setSaved] = useState(false);
@@ -201,7 +202,16 @@ function WorkbenchLoaded({
     api.pipeline.batchSnapshot,
     batchId && batchId !== data.artwork.latestBatch ? { batchId } : "skip",
   );
-  const snapshot = batchId && batchId !== data.artwork.latestBatch ? historical : data.snapshot;
+  const viewingHistory = batchId !== null && batchId !== data.artwork.latestBatch;
+  const oldTarget = useQuery(
+    api.mail.target,
+    viewingHistory ? { artworkId: data.artwork._id, batchId } : "skip",
+  );
+  const target = viewingHistory ? oldTarget : latestTarget;
+  const snapshot = viewingHistory ? historical : data.snapshot;
+  const batchAssets = snapshot
+    ? data.assets.filter((a) => snapshot.assetIds.includes(a._id))
+    : data.assets;
   const head = isHeadPortraitVersion(snapshot?.studioRuleVersion);
   const primary = head ? snapshot?.arrangement?.subjects[0] : null;
   const selected = candidates.find((c) => c._id === data.artwork.selectedCandidate);
@@ -230,6 +240,31 @@ function WorkbenchLoaded({
       }
     });
   }
+  const regenerating = useRef(false);
+  const latestRunning =
+    data.batches.find((b) => b._id === data.artwork.latestBatch)?.state === "arranging" ||
+    data.candidates.some(
+      (c) =>
+        c.batchId === data.artwork.latestBatch &&
+        (c.status === "queued" || c.status === "generating"),
+    );
+  const items = list.find((o) => o.order._id === data.order._id)?.artworks ?? [];
+  function newBatch() {
+    if (regenerating.current || latestRunning || task.busy) return;
+    regenerating.current = true;
+    void task.run(async () => {
+      try {
+        const result = await regenerate({
+          artworkId: data.artwork._id,
+          notes: notes ?? data.artwork.operatorNotes ?? "",
+          requestKey: crypto.randomUUID(),
+        });
+        if (result) setBatchId(null);
+      } finally {
+        regenerating.current = false;
+      }
+    });
+  }
   return (
     <div className="page workbench">
       <div className="work-surface">
@@ -240,9 +275,25 @@ function WorkbenchLoaded({
           artwork={data.artwork}
           snapshot={snapshot}
           messages={data.messages}
+          assets={data.assets}
+          itemLabel={
+            items.length > 1
+              ? "画作 " +
+                (items.findIndex((a) => a._id === data.artwork._id) + 1) +
+                "/" +
+                items.length
+              : undefined
+          }
         />
         <div className="section-heading">
-          <h2>先选一张喜欢的构图</h2>
+          <button
+            className="regenerate"
+            onClick={newBatch}
+            disabled={task.busy || latestRunning || !data.assets.length || !data.artwork.spec}
+          >
+            <RefreshCw size={15} />
+            {latestRunning ? "正在生成三个版本…" : "再生成三个版本"}
+          </button>
           {data.batches.length > 1 && (
             <select
               aria-label="生成批次"
@@ -377,18 +428,24 @@ function WorkbenchLoaded({
                 <dl>
                   <dt>收件人</dt>
                   <dd>
-                    {target?.gmailTest && <span className="test-mail">Gmail 测试 · </span>}
+                    {target?.gmailTest && <span className="test-mail">工作室副本 · </span>}
                     {target?.recipients.join(", ") ??
                       (data.order.origin === "studioSample"
-                        ? "私有试构图，未关联顾客原邮件"
+                        ? "工作室画作，未关联顾客来信"
                         : "无可回复顾客来信")}
                   </dd>
                   <dt>主题</dt>
-                  <dd title={target?.subject}>{target?.subject ?? "—"}</dd>
+                  <dd>
+                    {target
+                      ? target.gmailTest
+                        ? studioText(target.subject)
+                        : target.subject
+                      : "—"}
+                  </dd>
                   <dt>附件</dt>
                   <dd>
-                    {selected ? "候选 " + selected.label : "待选构图"} · {data.order.number} · 画作{" "}
-                    {data.artwork.unitIndex + 1}
+                    {selected ? "候选 " + selected.label : "待选构图"} ·{" "}
+                    {studioText(data.order.number)} · 画作 {data.artwork.unitIndex + 1}
                   </dd>
                 </dl>
                 {target && !target.mailboxConnected && (
@@ -448,8 +505,8 @@ function WorkbenchLoaded({
         </div>
         <div className="source-grid">
           <div>
-            <h3>{data.order.origin === "studioSample" ? "试构图规格" : "已购买规格"}</h3>
-            <p>{data.artwork.rawOptions}</p>
+            <h3>{data.order.origin === "studioSample" ? "工作室规格" : "已购买规格"}</h3>
+            <p>{studioText(data.artwork.rawOptions)}</p>
             {head && <p>20 × 20 cm 单宠头肩肖像 · A 标准 / B 稍近 / C 稍松</p>}
             {primary && (
               <figure className="selected-design">
@@ -461,17 +518,21 @@ function WorkbenchLoaded({
                   <strong>
                     主照片 · {data.assets.find((a) => a._id === primary.primaryAssetId)?.name}
                   </strong>
-                  <p>{photoSelectionReason(primary.reason, snapshot?.notes, data.messages)}</p>
+                  <p>
+                    {studioText(
+                      photoSelectionReason(primary.reason, snapshot?.notes, data.messages),
+                    )}
+                  </p>
                 </figcaption>
               </figure>
             )}
             <h3>要求整理</h3>
             <p>
-              {snapshot?.arrangement?.summaryZh ??
+              {(snapshot?.arrangement?.summaryZh && studioText(snapshot.arrangement.summaryZh)) ??
                 data.artwork.error ??
                 "正在读取照片及要求，无需人工确认即可开始生成。"}
             </p>
-            {snapshot?.notes && <p>订单或工作室补充要求 · {snapshot.notes}</p>}
+            {snapshot?.notes && <p>订单或工作室补充要求 · {studioText(snapshot.notes)}</p>}
             {snapshot?.studioRuleVersion && <p>本批采用纯白底构图规则。</p>}
             {snapshot?.arrangement?.designSelections?.map((choice) => {
               const d = snapshot.designLibrary?.find((row) => row.designId === choice.designId);
@@ -483,7 +544,7 @@ function WorkbenchLoaded({
                       <strong>
                         {THEME_NAMES[d.theme]} · {d.name}
                       </strong>
-                      <p>{choice.reasonZh}</p>
+                      <p>{studioText(choice.reasonZh)}</p>
                     </figcaption>
                   </figure>
                 )
@@ -492,7 +553,7 @@ function WorkbenchLoaded({
             <h3>采用的解释与假设</h3>
             <ul>
               {snapshot?.arrangement?.assumptions.map((s, i) => (
-                <li key={i}>{s}</li>
+                <li key={i}>{studioText(s)}</li>
               ))}
             </ul>
             {Boolean(snapshot?.arrangement?.upgrades.length) && (
@@ -504,29 +565,15 @@ function WorkbenchLoaded({
             <h3>补充或修正要求</h3>
             <textarea
               aria-label="补充要求"
-              value={notes}
+              value={notes ?? studioText(data.artwork.operatorNotes ?? "")}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="例如：保持左边宠物的位置，稍微增加留白。"
             />
-            <button
-              disabled={task.busy}
-              onClick={() =>
-                void task.run(() =>
-                  regenerate({
-                    artworkId: data.artwork._id,
-                    notes,
-                    requestKey: crypto.randomUUID(),
-                  }),
-                )
-              }
-            >
-              <RefreshCw size={15} /> 再生成三个版本
-            </button>
           </div>
           <div>
             <h3>参考照片与对应主体</h3>
             <div className="references">
-              {data.assets.map((a) => (
+              {batchAssets.map((a) => (
                 <figure key={a._id}>
                   <PrivateImage assetId={a._id} alt={a.name} />
                   <figcaption>
@@ -534,9 +581,10 @@ function WorkbenchLoaded({
                     <small>
                       {snapshot?.arrangement?.subjects
                         .filter((s) => s.assetIds.includes(a._id))
-                        .map(
-                          (s) =>
+                        .map((s) =>
+                          studioText(
                             `${s.description} · ${photoSelectionReason(s.reason, snapshot?.notes, data.messages)}`,
+                          ),
                         )
                         .join("；") ||
                         snapshot?.arrangement?.exclusions.find((x) => x.assetId === a._id)
@@ -553,7 +601,7 @@ function WorkbenchLoaded({
           <summary>顾客原文、时间与来源</summary>
           {data.messages.map((m) => (
             <article key={m._id} className="source-message">
-              <strong>{m.subject}</strong>
+              <strong>{m.originalOutlookId ? studioText(m.subject) : m.subject}</strong>
               <small>
                 {new Date(m.receivedAt).toLocaleString()} ·{" "}
                 {m.relevant ? "构图相关" : "保留上下文，不触发重新生成"}
@@ -599,7 +647,10 @@ function WorkbenchLoaded({
         <ImageCompare
           candidateId={zoom}
           delivery={data.candidates.find((c) => c._id === zoom)?.delivery}
-          assets={data.assets}
+          assets={batchAssets}
+          initialReference={
+            snapshot?.arrangement?.subjects[0]?.primaryAssetId as Id<"assets"> | undefined
+          }
           onClose={() => setZoom(null)}
         />
       )}
@@ -627,6 +678,7 @@ function SettingsLoaded({
     [enabled, setEnabled] = useState(settings.syncEnabled),
     [saved, setSaved] = useState(false),
     task = useTask(),
+    lastSync = useQuery(api.sync.latest),
     save = useMutation(api.settings.save),
     connect = useAction(api.connections.beginMicrosoft);
   return (
@@ -636,7 +688,11 @@ function SettingsLoaded({
       <p>应用登录与外部账号授权分别管理。</p>
       <section>
         <h2>服务连接</h2>
-        {["shopify", connections.gmailTestWorkspace ? "gmail" : "microsoft"].map((provider) => {
+        {[
+          "shopify",
+          ...(connections.connections.some((c) => c.provider === "gmail") ? ["gmail"] : []),
+          "microsoft",
+        ].map((provider) => {
           const c = connections.connections.find((x) => x.provider === provider);
           return (
             <div className="connection-row" key={provider}>
@@ -645,7 +701,7 @@ function SettingsLoaded({
                   {provider === "shopify"
                     ? "Shopify 订单"
                     : provider === "gmail"
-                      ? "Gmail 测试邮箱"
+                      ? "Gmail 邮箱"
                       : "Outlook 邮箱"}
                 </strong>
                 <small>{c?.account ?? "尚未授权"}</small>
@@ -663,7 +719,7 @@ function SettingsLoaded({
             {connections.modelConfigured ? "已配置，待实际调用验证" : "未配置模型密钥"}
           </span>
         </div>
-        {!connections.gmailTestWorkspace && (
+        {(connections.microsoftConfigured || !connections.gmailTestWorkspace) && (
           <button
             disabled={!connections.microsoftConfigured || task.busy}
             onClick={() =>
@@ -677,13 +733,19 @@ function SettingsLoaded({
         )}
         <p className="muted">
           {connections.gmailTestWorkspace
-            ? "仅同步指定的测试订单，回复发往测试来信的工作室邮箱。"
+            ? "自动读取新来信并匹配 Shopify 订单。工作室副本会回复画面所列的工作室邮箱。"
             : "Shopify 只读取订单。Outlook 支持个人账号授权。"}
         </p>
         <label className="checkbox">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{" "}
-          每 5 分钟增量同步近期订单与收件箱
+          自动收件与构图 · 每 5 分钟在云端检查一次
         </label>
+        <small>
+          {settings.syncEnabled ? "后台已开启" : "后台未开启"}
+          {lastSync?.finishedAt
+            ? " · 最近检查 " + new Date(lastSync.finishedAt).toLocaleString()
+            : ""}
+        </small>
       </section>
       <DesignLibrary />
       <section>

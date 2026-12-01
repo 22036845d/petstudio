@@ -93,3 +93,65 @@ export function matchesRelay(
     (m.replyTo.length === 0 || (m.replyTo.length === 1 && emailKey(m.replyTo[0]!) === b.sender)),
   );
 }
+
+type DirectOrder = {
+  workspace: string;
+  shop: string;
+  externalId: string;
+  number: string;
+  customerEmail: string;
+};
+type StoredMail = RelayHeaders & {
+  workspace: string;
+  originalOutlookId?: string;
+  gmailDirect?: boolean;
+  gmailDeliveredTo?: string;
+};
+export type DeliveryTarget =
+  | GmailBinding
+  | {
+      direct: true;
+      account: string;
+      sender: string;
+      subject: string;
+      rfcMessageId: string;
+      recipients: string[];
+      redirectAddress?: string;
+    };
+export function gmailDeliveryTarget(order: DirectOrder, source: StoredMail): DeliveryTarget | null {
+  if (order.workspace !== source.workspace) return null;
+  if (!source.gmailDirect) {
+    const pinned = gmailBinding(source.workspace, source.internetMessageId);
+    return matchesRelay(pinned, order, source) ? pinned : null;
+  }
+  const from = emailKey(source.from),
+    account = emailKey(source.account);
+  const redirectAddress = emailKey(process.env.GMAIL_REDIRECT_MAILBOX ?? "");
+  const redirected = Boolean(
+    redirectAddress &&
+    source.gmailDeliveredTo === account &&
+    source.to.some((x) => emailKey(x) === redirectAddress),
+  );
+  if (
+    source.originalOutlookId ||
+    !from ||
+    from === account ||
+    from !== emailKey(order.customerEmail) ||
+    /(?:^|[.@_-])(?:no-?reply|shopify)(?:[.@_-]|$)/i.test(from) ||
+    (!redirected && !source.to.some((x) => emailKey(x) === account)) ||
+    source.externalId !== source.internetMessageId ||
+    !/^<[^<>\s]+@[^<>\s]+>$/.test(source.internetMessageId)
+  )
+    return null;
+  const recipients = (source.replyTo.length ? source.replyTo : [from]).map(emailKey);
+  if (!recipients.every((x) => z.email().safeParse(x).success)) return null;
+  return {
+    direct: true,
+    ...(redirected ? { redirectAddress } : {}),
+    account,
+    sender: from,
+    subject: source.subject,
+    rfcMessageId: source.internetMessageId,
+    recipients,
+  };
+}

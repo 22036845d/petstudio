@@ -192,6 +192,18 @@ export type OrderIdentity = {
   customerEmail: string;
   conversationIds?: string[];
 };
+export function orderNumbers(text: string): string[] {
+  return [
+    ...new Set(
+      Array.from(
+        text.matchAll(
+          /(?:\border\s*(?:number|no\.?)?\s*#?|[訂订][單单](?:[編编][號号]|[號号])?\s*[:：#]?\s*|#)(\d{1,20})\b/gi,
+        ),
+        (m) => m[1]!,
+      ),
+    ),
+  ];
+}
 export function associateMail(
   mail: MailIdentity,
   orders: OrderIdentity[],
@@ -204,11 +216,8 @@ export function associateMail(
     !mail.to.some((x) => emailKey(x) === emailKey(mailbox))
   )
     return null;
-  const numbers = [
-    ...`${mail.subject}\n${stripQuoted(mail.text)}`.matchAll(
-      /(?:order\s*(?:number|no\.?)?\s*#?|#)(\d+)\b/gi,
-    ),
-  ].map((x) => x[1]);
+  const numbers = orderNumbers(mail.subject + "\n" + stripQuoted(mail.text));
+  if (numbers.length > 1) return null;
   const matches = orders.filter(
     (o) =>
       o.shop === shop &&

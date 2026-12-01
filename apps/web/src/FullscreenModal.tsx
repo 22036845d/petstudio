@@ -6,9 +6,15 @@ interface FullscreenModalProps {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
+  label?: string;
 }
 
-export function FullscreenModal({ open, onClose, children }: FullscreenModalProps) {
+export function FullscreenModal({
+  open,
+  onClose,
+  children,
+  label = "放大及参考照片对照",
+}: FullscreenModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -40,14 +46,14 @@ export function FullscreenModal({ open, onClose, children }: FullscreenModalProp
       }}
       aria-modal="true"
       role="dialog"
-      aria-label="放大及参考照片对照"
+      aria-label={label}
       tabIndex={-1}
     >
       <div className="relative bg-white rounded-2xl shadow-2xl p-1 md:p-2 max-w-[98vw] max-h-[98vh] w-auto h-auto animate-modalIn">
         <button
           className="absolute top-2 right-2 z-10 bg-white rounded-full p-2 shadow border border-gray-200 hover:bg-blue-50 transition-colors"
           onClick={onClose}
-          aria-label="关闭图片对照"
+          aria-label={label === "主照片" ? "关闭主照片" : "关闭图片对照"}
         >
           <svg
             width="24"

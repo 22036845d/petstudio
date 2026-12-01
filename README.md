@@ -29,6 +29,12 @@ The Web workbench puts the purchased format, source-linked customer requests, th
 
 With the local development servers and synthetic test account running, `pnpm test:workbench` checks desktop viewport fit, a private list thumbnail and a double-click quick send against the synthetic mailbox.
 
+The active batch shows its private primary reference(s) beside the customer brief. **复制订单资料** copies the full order number, purchased specifications, decoration and all brief points as plain text. **再生成三个版本** starts a new batch with the saved or edited instructions.
+
+### Background inbox
+
+Convex Cloud checks enabled workspaces every five minutes, independently of the Web and mobile clients. The Gmail worker follows INBOX UIDVALIDITY and UID, matches an explicit order number or known conversation and the customer email to Shopify, and retains ordinary and inline photos before scheduling the three candidates. Unrelated mail is excluded. Reprocessing the same email reuses the existing input. See [deployment and mailbox settings](docs/DEPLOYMENT.md).
+
 ## Current portrait rules and design library
 
 A 20 × 20 cm or store-equivalent 8 × 8 inch item with one pet and zero people uses the square head-and-shoulders preset. A purchased plain, Glass Christmas or Glass Garden option determines the decoration. Gift descriptions in the email have no effect on the purchase. The customer’s named photo, pose or framing takes precedence. A is the studio standard, B is closer around the eyes, and C includes more upper chest and white space. Each version uses the same primary photo and store template.

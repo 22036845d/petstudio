@@ -310,7 +310,7 @@ type ShopifyVerification = {
 };
 /** Deployment-owner smoke check. Returns field availability, never customer data or tokens. */
 export const verifyShopify = internalAction({
-  args: { workspace: v.string() },
+  args: { workspace: v.string(), number: v.optional(v.string()) },
   returns: v.object({
     account: v.string(),
     source: v.literal("stored_runtime_credentials"),
@@ -320,7 +320,7 @@ export const verifyShopify = internalAction({
     purchasedVariantAvailable: v.boolean(),
     customAttributeNames: v.array(v.string()),
   }),
-  handler: async (ctx, { workspace }): Promise<ShopifyVerification> => {
+  handler: async (ctx, { workspace, number }): Promise<ShopifyVerification> => {
     const rows = await ctx.runQuery(internal.connections.forWorkspace, { workspace });
     const connection = rows.find((c) => c.provider === "shopify" && c.enabled);
     if (!connection) throw Error("此工作区尚未连接 Shopify");
@@ -330,9 +330,13 @@ export const verifyShopify = internalAction({
       token,
       Date.now() - 30 * 86400000,
       undefined,
-      1,
+      number ? 10 : 1,
+      undefined,
+      number,
     );
-    const order = page.nodes[0];
+    const order = number
+      ? page.nodes.find((o) => o.name.replace(/^#/, "") === number.replace(/^#/, ""))
+      : page.nodes[0];
     return {
       account: connection.account,
       source: "stored_runtime_credentials" as const,

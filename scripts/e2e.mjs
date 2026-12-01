@@ -36,7 +36,7 @@ try {
   await web.getByRole("heading", { name: "今天，画一点美好。" }).waitFor();
   console.log("E2E: Web authenticated");
   await web.getByRole("link").filter({ hasText: "#TEST-100" }).click();
-  await web.getByRole("heading", { name: "先选一张喜欢的构图" }).waitFor();
+  await web.getByRole("button", { name: "再生成三个版本" }).waitFor();
   const edit = web.getByLabel("英文回复正文");
   const finalBody =
     "Here’s my edited composition suggestion 👍🏻\nPlease keep this exact second line. 😊❤️";

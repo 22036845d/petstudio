@@ -43,9 +43,11 @@ Use the canonical `myshopifyDomain` returned by the shop API for `SHOPIFY_SHOP`,
 
 The initial import is bounded to recent orders; Shopify's standard order access window still applies. Do not request `read_all_orders` unless a later business requirement warrants it. No import, image generation or customer email is triggered merely by verifying the connection.
 
-## Temporary Gmail test workspace
+## Gmail inbox and existing studio copies
 
-See [Gmail setup and verified-source replay](GMAIL-TEST.md). Demo users see the actual test recipient before sending.
+A connected Gmail mailbox can receive new customer originals. Set `GMAIL_ACCOUNT` and the server-only `GMAIL_APP_PASSWORD`, run `pnpm exec convex run --prod gmailInbox:connect '{"workspace":"WORKSPACE"}'` from the backend package, then enable background collection under **设置与连接**. On first activation the mailbox watermark is set to the current time. Convex polls every five minutes, including when all clients are closed. The worker checks the original sender against the Shopify buyer and the order number or verified conversation, stores the material, then finalizes the order automatically. Replies reread the original headers, respect Reply-To, and use In-Reply-To and References. Server-side content hashes, thread binding and send-intent deduplication apply to new mail.
+
+Existing studio copies retain their registered recipient and stay separate from customer originals in new image batches. [Existing copy bindings](GMAIL-TEST.md). A separate mailbox does not receive messages delivered only to Outlook. Where an operator independently enables a narrow server-side redirect, `GMAIL_REDIRECT_MAILBOX` can explicitly allow that single original recipient. The importer also requires Gmail's Delivered-To trace, the actual original customer From, and an independently matching Shopify order. A manually forwarded message body cannot substitute for those checks.
 
 ## Personal Outlook / Microsoft Graph
 

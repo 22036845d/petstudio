@@ -17,6 +17,7 @@ import type * as designs from "../designs.js";
 import type * as files from "../files.js";
 import type * as fixtureData from "../fixtureData.js";
 import type * as fixtures from "../fixtures.js";
+import type * as gmailInbox from "../gmailInbox.js";
 import type * as gmailTest from "../gmailTest.js";
 import type * as highDefinition from "../highDefinition.js";
 import type * as http from "../http.js";
@@ -66,6 +67,7 @@ declare const fullApi: ApiFromModules<{
   files: typeof files;
   fixtureData: typeof fixtureData;
   fixtures: typeof fixtures;
+  gmailInbox: typeof gmailInbox;
   gmailTest: typeof gmailTest;
   highDefinition: typeof highDefinition;
   http: typeof http;

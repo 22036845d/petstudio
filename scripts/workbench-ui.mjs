@@ -22,6 +22,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   page.setDefaultTimeout(60000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await page.goto(origin);
   await page.getByLabel("工作邮箱").fill(account.email);
   await page.getByLabel("密码", { exact: true }).fill(account.password);
@@ -57,6 +58,20 @@ try {
       JSON.stringify({ width, height, ...extent }),
     );
   }
+  const top = page.locator(".order-summary");
+  assert.equal(await top.locator(".badge").count(), 0);
+  const mainPhoto = top.getByRole("button", { name: /查看主照片/ }).first();
+  await mainPhoto.locator("img").waitFor();
+  await mainPhoto.click();
+  await page.getByRole("dialog", { name: "主照片", exact: true }).waitFor();
+  await page.getByRole("button", { name: "关闭主照片" }).click();
+  await top.getByRole("button", { name: "复制订单资料" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(
+    copied.includes("#TEST-100") && copied.includes("顾客要求") && copied.includes("1 只宠物"),
+  );
+  assert.ok(!copied.includes("@") && !copied.includes("可选构图"));
+  assert.equal(await page.getByRole("button", { name: "再生成三个版本", exact: true }).count(), 1);
   const body = "Here’s the composition I recommend 👍🏻\nMy final line ❤️";
   await editor.fill(body);
   await cards.nth(0).getByRole("button", { name: "选择", exact: true }).click();

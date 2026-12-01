@@ -7,6 +7,7 @@ import {
 } from "@petstudio/domain";
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx, MutationCtx } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { member, bounded, fail } from "./access";
 import { settingsFields } from "./schema";
 export async function getSettings(ctx: QueryCtx | MutationCtx, workspace: string) {
@@ -83,6 +84,16 @@ export const save = mutation({
     const patch = { ...a, promptVersion: current.promptVersion + (changed ? 1 : 0) };
     if ("_id" in current) await ctx.db.patch(current._id, patch);
     else await ctx.db.insert("settings", { ...current, ...patch });
+    if (a.syncEnabled && !current.syncEnabled && current.mode === "live") {
+      const gmail = await ctx.db
+        .query("connections")
+        .withIndex("by_workspace_provider", (q) =>
+          q.eq("workspace", workspace).eq("provider", "gmail"),
+        )
+        .unique();
+      if (gmail && !gmail.cursor) await ctx.db.patch(gmail._id, { watermark: Date.now() });
+      await ctx.scheduler.runAfter(0, internal.sync.startAutomatic, { workspace });
+    }
     return null;
   },
 });

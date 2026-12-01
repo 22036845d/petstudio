@@ -17,7 +17,7 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { artworkAccess, member, fail } from "./access";
-import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
+import { gmailDeliveryTarget } from "./providers/gmailBinding";
 import { getSettings } from "./settings";
 import {
   spec,
@@ -41,15 +41,28 @@ export async function createBatch(
   notes?: string,
   manualKey?: string,
 ): Promise<Id<"batches"> | null> {
-  const assets = await ctx.db
+  const allAssets = await ctx.db
     .query("assets")
     .withIndex("by_order", (q) => q.eq("orderId", artwork.orderId))
     .collect();
-  const messages = await ctx.db
+  const allMessages = await ctx.db
     .query("messages")
     .withIndex("by_order", (q) => q.eq("orderId", artwork.orderId))
     .collect();
   const order = await ctx.db.get(artwork.orderId);
+  // A historical studio copy and a later customer original can share the same Shopify order.
+  // Only complete incoming messages in the active source participate in a new paid snapshot.
+  const native = allMessages.some(
+    (m) => !m.originalOutlookId && (!m.gmailDirect || m.gmailImportComplete),
+  );
+  const messages = allMessages.filter(
+    (m) => (!native || !m.originalOutlookId) && (!m.gmailDirect || m.gmailImportComplete),
+  );
+  const usable = new Set(messages.map((m) => m._id));
+  const assets =
+    order?.origin === "studioSample"
+      ? allAssets
+      : allAssets.filter((a) => a.sources.some((s) => usable.has(s.messageId)));
   if (!artwork.spec || !assets.length || (!messages.length && order?.origin !== "studioSample")) {
     await ctx.db.patch(artwork._id, {
       status: "waiting",
@@ -64,7 +77,18 @@ export async function createBatch(
   const relevant = messages.filter((m) => m.relevant);
   const head = usesHeadPortrait(artwork.spec);
   const policy = head ? HEAD_PORTRAIT_VERSION : STUDIO_RULE_VERSION;
-  const combinedNotes = [order?.note, notes ?? artwork.operatorNotes].filter(Boolean).join("\n");
+  const latest = artwork.latestSnapshot ? await ctx.db.get(artwork.latestSnapshot) : null;
+  const copyToCustomer =
+    native &&
+    latest &&
+    (latest.mailScope === "copy" ||
+      (!latest.mailScope &&
+        latest.messageIds.some((id) =>
+          allMessages.some((m) => m._id === id && m.originalOutlookId),
+        )));
+  const combinedNotes = [order?.note, notes ?? (copyToCustomer ? undefined : artwork.operatorNotes)]
+    .filter(Boolean)
+    .join("\n");
   const contentHash = hash({
     spec: artwork.spec,
     assets: assets.map((a) => a.hash).sort(),
@@ -74,7 +98,6 @@ export async function createBatch(
   const settings = await getSettings(ctx, artwork.workspace);
   // A deliberate manual regeneration owns this input version too. A later cron must
   // not charge again merely because the last request key was manual instead of auto.
-  const latest = artwork.latestSnapshot ? await ctx.db.get(artwork.latestSnapshot) : null;
   const sameMaterial = !manualKey && latest?.hash === contentHash && artwork.latestBatch;
   const missingTemplate =
     head && artwork.status === "error" && artwork.error?.includes("装饰参考图库");
@@ -187,6 +210,7 @@ export async function createBatch(
     }
   }
   const snapshotId = await ctx.db.insert("snapshots", {
+    mailScope: messages.some((m) => m.originalOutlookId) ? "copy" : "customer",
     studioRuleVersion: policy,
     pinnedDesignIds: artwork.sampleDesignIds,
     imageModel,
@@ -222,6 +246,7 @@ export async function createBatch(
       attempts: 0,
     });
   await ctx.db.patch(artwork._id, {
+    ...(copyToCustomer && !notes ? { operatorNotes: undefined } : {}),
     latestSnapshot: snapshotId,
     latestBatch: batchId,
     status: "arranging",
@@ -257,7 +282,14 @@ export const upsertOrder = internalMutation({
       )
       .unique();
     const orderId = record ? record._id : await ctx.db.insert("orders", order);
-    if (record) await ctx.db.patch(orderId, { ...order, status: record.status });
+    if (record)
+      await ctx.db.patch(orderId, {
+        ...order,
+        ...(record.customerEmail && !order.customerEmail
+          ? { customerEmail: record.customerEmail, note: record.note }
+          : {}),
+        status: record.status,
+      });
     for (const item of items) {
       if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20)
         fail("UNSUPPORTED_QUANTITY", "画作购买数量须为 1–20");
@@ -300,7 +332,7 @@ export const upsertMessage = internalMutation({
       order.origin === "studioSample" ||
       order.workspace !== a.workspace ||
       (a.provider === "gmail"
-        ? !matchesRelay(gmailBinding(a.workspace, a.internetMessageId), order, a)
+        ? !gmailDeliveryTarget(order, a)
         : order.customerEmail.toLowerCase() !== a.from.toLowerCase()) ||
       (a.provider !== "gmail" && a.from.toLowerCase() === a.account.toLowerCase())
     )

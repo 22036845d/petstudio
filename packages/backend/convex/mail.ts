@@ -3,22 +3,33 @@ import { hash, emailKey } from "@petstudio/domain";
 import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { artworkAccess, fail, bounded } from "./access";
-import { gmailBinding, matchesRelay } from "./providers/gmailBinding";
+import { gmailDeliveryTarget } from "./providers/gmailBinding";
 import { messageDoc, sendDoc, sendStatus, connectionDoc, orderDoc } from "./schema";
-import type { Doc } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
+async function sourceScope(ctx: QueryCtx, batchId: Id<"batches"> | undefined) {
+  const batch = batchId && (await ctx.db.get(batchId));
+  const snap = batch && (await ctx.db.get(batch.snapshotId));
+  if (!snap) return null;
+  if (snap.mailScope) return snap.mailScope;
+  if (snap.workspace !== "gmail-test") return "customer";
+  const evidence = await Promise.all(snap.messageIds.map((id) => ctx.db.get(id)));
+  return evidence.some((m) => m && !m.originalOutlookId) ? "customer" : "copy";
+}
 
 function belongsToCustomer(order: Doc<"orders">, source: Doc<"messages">) {
   return (
     source.workspace === order.workspace &&
     source.orderId === order._id &&
     (source.provider === "gmail"
-      ? matchesRelay(gmailBinding(order.workspace, source.internetMessageId), order, source)
+      ? (!source.gmailDirect || Boolean(source.gmailImportComplete)) &&
+        Boolean(gmailDeliveryTarget(order, source))
       : emailKey(source.from) === emailKey(order.customerEmail) &&
         emailKey(source.from) !== emailKey(source.account))
   );
 }
 export const target = query({
-  args: { artworkId: v.id("artworks") },
+  args: { artworkId: v.id("artworks"), batchId: v.optional(v.id("batches")) },
   returns: v.union(
     v.null(),
     v.object({
@@ -34,13 +45,19 @@ export const target = query({
     const order = await ctx.db.get(artwork.orderId);
     if (!order || order.workspace !== artwork.workspace || order.origin === "studioSample")
       return null;
+    if (a.batchId && (await ctx.db.get(a.batchId))?.artworkId !== artwork._id)
+      fail("NOT_FOUND", "找不到本画作的批次");
+    const scope = await sourceScope(ctx, a.batchId ?? artwork.latestBatch);
     const messages = ctx.db
       .query("messages")
       .withIndex("by_order", (q) => q.eq("orderId", artwork.orderId))
       .order("desc");
     let message: Doc<"messages"> | undefined;
     for await (const candidate of messages) {
-      if (belongsToCustomer(order, candidate)) {
+      if (
+        (!scope || scope === (candidate.originalOutlookId ? "copy" : "customer")) &&
+        belongsToCustomer(order, candidate)
+      ) {
         message = candidate;
         break;
       }
@@ -54,7 +71,7 @@ export const target = query({
       .unique();
     return {
       sourceMessageId: message._id,
-      gmailTest: message.provider === "gmail",
+      gmailTest: message.provider === "gmail" && !message.gmailDirect,
       mailboxConnected: Boolean(
         connection?.enabled && emailKey(connection.account) === emailKey(message.account),
       ),
@@ -112,6 +129,9 @@ export const request = mutation({
       !belongsToCustomer(order, source)
     )
       fail("INVALID_SOURCE", "必须回复本订单对应的顾客来信");
+    const scope = await sourceScope(ctx, candidate.batchId);
+    if (scope && scope !== (source.originalOutlookId ? "copy" : "customer"))
+      fail("SOURCE_SCOPE", "此批构图和所选来信来自不同的邮件来源，请选用对应批次。");
     const connection = await ctx.db
       .query("connections")
       .withIndex("by_workspace_provider", (q) =>

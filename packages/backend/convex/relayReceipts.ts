@@ -29,7 +29,8 @@ export const complete = internalMutation({
   returns: v.null(),
   handler: async (ctx, { messageId }) => {
     const m = await ctx.db.get(messageId);
-    if (!m || m.workspace !== "gmail-test" || m.provider !== "gmail") throw Error("测试邮件不存在");
+    if (!m || m.provider !== "gmail" || (!m.gmailDirect && m.workspace !== "gmail-test"))
+      throw Error("邮箱来信不存在");
     await ctx.db.patch(messageId, { gmailImportComplete: true });
     return null;
   },

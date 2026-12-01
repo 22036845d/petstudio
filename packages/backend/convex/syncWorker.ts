@@ -19,36 +19,43 @@ type Attachment = {
   contentBytes?: string;
 };
 export const run = internalAction({
-  args: { runId: v.id("syncRuns"), workspace: v.string() },
+  args: { runId: v.id("syncRuns"), workspace: v.string(), manual: v.optional(v.boolean()) },
   returns: v.null(),
-  handler: async (ctx, { runId, workspace }) => {
+  handler: async (ctx, { runId, workspace, manual = false }) => {
     let imported = 0;
     const touched = new Set<Id<"orders">>();
     try {
-      if (workspace === "gmail-test") {
-        const errors: string[] = [];
-        for (const b of gmailBindings(workspace)) {
-          try {
-            await ctx.runAction(internal.gmailTest.syncOne, {
-              workspace,
-              messageId: b.rfcMessageId,
-            });
-            imported++;
-          } catch (e) {
-            errors.push(b.number + " " + (e instanceof Error ? e.message : "未能导入"));
-          }
-        }
-        if (!imported && !errors.length) errors.push("还没有配置 Gmail 测试邮件");
-        await ctx.runMutation(internal.sync.finish, {
-          runId,
-          imported,
-          error: errors.length ? errors.join(" / ") : undefined,
-        });
-        return null;
-      }
       const connections = await ctx.runQuery(internal.connections.forWorkspace, { workspace }),
         shop = connections.find((c) => c.provider === "shopify" && c.enabled),
-        mail = connections.find((c) => c.provider === "microsoft" && c.enabled);
+        mail = connections.find((c) => c.provider === "microsoft" && c.enabled),
+        gmail = connections.find((c) => c.provider === "gmail" && c.enabled);
+      const errors: string[] = [];
+      if (gmail) {
+        try {
+          imported += await ctx.runAction(internal.gmailInbox.poll, { workspace, manual });
+        } catch (e) {
+          errors.push(e instanceof Error ? e.message : "Gmail 收件失败");
+        }
+        if (manual)
+          for (const b of gmailBindings(workspace)) {
+            try {
+              await ctx.runAction(internal.gmailTest.syncOne, {
+                workspace,
+                messageId: b.rfcMessageId,
+              });
+            } catch (e) {
+              errors.push(b.number + " " + (e instanceof Error ? e.message : "来信读取失败"));
+            }
+          }
+        if (!mail) {
+          await ctx.runMutation(internal.sync.finish, {
+            runId,
+            imported,
+            ...(errors.length ? { error: errors.join(" / ") } : {}),
+          });
+          return null;
+        }
+      }
       if (!shop || !mail) throw Error("Shopify 或 Outlook 未连接");
       const shopToken = await ctx.runAction(internal.connections.token, { id: shop._id }),
         graph = new GraphClient(await ctx.runAction(internal.connections.token, { id: mail._id }));
@@ -207,7 +214,11 @@ export const run = internalAction({
         cursor: checkpoint,
         lastSuccess: Date.now(),
       });
-      await ctx.runMutation(internal.sync.finish, { runId, imported });
+      await ctx.runMutation(internal.sync.finish, {
+        runId,
+        imported,
+        ...(errors.length ? { error: errors.join(" / ") } : {}),
+      });
     } catch (e) {
       await ctx.runMutation(internal.sync.finish, {
         runId,

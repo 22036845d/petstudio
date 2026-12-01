@@ -139,14 +139,18 @@ export function ImageCompare({
   candidateId,
   assets,
   delivery,
+  initialReference,
   onClose,
 }: {
   candidateId: Id<"candidates">;
   assets: { _id: Id<"assets">; name: string }[];
+  initialReference?: Id<"assets">;
   delivery?: { width: number; height: number; hash: string };
   onClose: () => void;
 }) {
-  const [reference, setReference] = useState(assets[0]?._id);
+  const [reference, setReference] = useState(
+    assets.find((a) => a._id === initialReference)?._id ?? assets[0]?._id,
+  );
   const [full, setFull] = useState(false);
   return (
     <FullscreenModal open onClose={onClose}>

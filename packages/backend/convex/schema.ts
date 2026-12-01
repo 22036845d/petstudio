@@ -163,6 +163,8 @@ export const artworkFields = {
   updatedAt: v.number(),
 };
 export const messageFields = {
+  gmailDirect: v.optional(v.boolean()),
+  gmailDeliveredTo: v.optional(v.string()),
   gmailImportComplete: v.optional(v.boolean()),
   provider: v.optional(v.union(v.literal("gmail"), v.literal("microsoft"))),
   originalOutlookId: v.optional(v.string()),
@@ -195,6 +197,7 @@ export const assetFields = {
   sources: v.array(v.object({ messageId: v.id("messages"), attachmentId: v.string() })),
 };
 export const snapshotFields = {
+  mailScope: v.optional(v.union(v.literal("customer"), v.literal("copy"))),
   imageModel: v.optional(v.string()),
   generationInputHash: v.optional(v.string()),
   studioRuleVersion: v.optional(
@@ -391,6 +394,7 @@ export default defineSchema({
     .index("by_status", ["workspace", "status"]),
   messages: defineTable(messageFields)
     .index("by_external", ["workspace", "account", "externalId"])
+    .index("by_thread", ["workspace", "account", "conversationId"])
     .index("by_order", ["orderId", "receivedAt"]),
   assets: defineTable(assetFields)
     .index("by_hash", ["orderId", "hash"])
@@ -413,6 +417,18 @@ export default defineSchema({
     .index("by_dedupe", ["workspace", "dedupeKey"])
     .index("by_artwork", ["artworkId", "createdAt"])
     .index("by_status", ["status"]),
+  inboxRetries: defineTable({
+    connectionId: v.id("connections"),
+    messageId: v.string(),
+    threadId: v.string(),
+    receivedAt: v.number(),
+    attempts: v.number(),
+    nextAt: v.number(),
+    error: v.string(),
+    stopped: v.boolean(),
+  })
+    .index("by_message", ["connectionId", "messageId"])
+    .index("by_due", ["connectionId", "stopped", "nextAt"]),
   syncRuns: defineTable({
     workspace: v.string(),
     state: v.union(v.literal("running"), v.literal("completed"), v.literal("failed")),

@@ -1,10 +1,13 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { useQuery } from "convex/react";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Copy, Check } from "lucide-react";
 import type { api } from "@petstudio/backend/api";
 import type { Doc, Id } from "@petstudio/backend/dataModel";
-import { orderLabels, paidThemes, supportedBrief, THEME_NAMES } from "@petstudio/domain";
+import { PrivateImage } from "./ui";
+import { FullscreenModal } from "./FullscreenModal";
+import { copyOrderText, studioText } from "./orderDisplay";
+import { paidThemes, supportedBrief, THEME_NAMES } from "@petstudio/domain";
 
 export type OrderList = NonNullable<ReturnType<typeof useQuery<typeof api.pipeline.list>>>;
 export function OrderNavigation({
@@ -25,6 +28,7 @@ export function OrderNavigation({
     function onKey(event: KeyboardEvent) {
       if (
         paused ||
+        document.querySelector('[aria-modal="true"]') ||
         event.defaultPrevented ||
         event.repeat ||
         event.isComposing ||
@@ -91,13 +95,24 @@ export function OrderSummary({
   artwork,
   snapshot,
   messages,
+  assets,
+  itemLabel,
 }: {
+  assets: Doc<"assets">[];
+  itemLabel?: string;
   order: Doc<"orders">;
   artwork: Doc<"artworks">;
   snapshot: Doc<"snapshots"> | undefined | null;
   messages: Doc<"messages">[];
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [largePhoto, setLargePhoto] = useState<Doc<"assets"> | null>(null);
+  const [copyState, setCopyState] = useState<"ready" | "copied" | "manual">("ready");
+  useEffect(() => {
+    if (copyState !== "copied") return;
+    const timer = window.setTimeout(() => setCopyState("ready"), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
   const spec = snapshot?.spec ?? artwork.spec;
   const themes = spec ? paidThemes(spec) : [];
   const arranged = snapshot?.arrangement;
@@ -121,60 +136,118 @@ export function OrderSummary({
       ? "20 × 20 cm（8 × 8 in）"
       : spec.width + " × " + spec.height + " " + spec.unit;
   const more = points.length > 2 || points.some((p) => p.textZh.length > 35 || Boolean(p.quote));
+  const name = studioText(order.number) + (itemLabel ? " · " + itemLabel : "");
+  const theme = themes.length
+    ? themes.map((t) => (t === "christmas" ? "Glass Christmas" : THEME_NAMES[t])).join(" + ")
+    : "纯白底 · 无装饰";
+  const specs = [
+    size,
+    ...(spec
+      ? [spec.pets ? spec.pets + " 只宠物" : "", spec.people ? spec.people + " 位人物" : "", theme]
+      : []),
+  ].filter(Boolean);
+  const heading = sample ? "工作室要求" : "顾客要求";
+  const empty = !arranged
+    ? "正在整理订单资料…"
+    : sample
+      ? "按工作室规格生成。"
+      : "来信中暂无可核实的额外构图要求。";
+  const brief = points.map((p) => (sample ? studioText(p.textZh) : p.textZh));
+  const text = [
+    name,
+    specs.join(" · "),
+    heading,
+    ...(brief.length ? brief.map((p) => "• " + p) : [empty]),
+  ].join("\n");
+  const sourceIds = [...new Set(arranged?.subjects.map((s) => s.primaryAssetId) ?? [])];
+  const primaryPhotos = sourceIds.flatMap((id) => {
+    const photo = assets.find((a) => a._id === id && snapshot?.assetIds.includes(a._id));
+    return photo ? [photo] : [];
+  });
   return (
     <header className="order-summary">
       <div className="order-identity">
         <div>
-          <h1>{order.number}</h1>
-          <span className={`badge ${artwork.status}`}>{orderLabels[artwork.status]}</span>
+          <h1>{name}</h1>
+          <button
+            className="copy-order"
+            onClick={async () => {
+              try {
+                await copyOrderText(text);
+                setCopyState("copied");
+              } catch {
+                setCopyState("manual");
+              }
+            }}
+          >
+            {copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}
+            <span aria-live="polite">{copyState === "copied" ? "已复制" : "复制订单资料"}</span>
+          </button>
         </div>
         <p className="order-spec">
-          <span>{size}</span>
-          {spec && (
-            <>
-              {spec.pets > 0 && <span>{spec.pets} 只宠物</span>}
-              {spec.people > 0 && <span>{spec.people} 位人物</span>}
-              <span>
-                {themes.length
-                  ? themes
-                      .map((t) => (t === "christmas" ? "Glass Christmas" : THEME_NAMES[t]))
-                      .join(" + ")
-                  : "纯白底 · 无装饰"}
-              </span>
-            </>
-          )}
+          {specs.map((value) => (
+            <span key={value}>{value}</span>
+          ))}
         </p>
-      </div>
-      <div className={`customer-brief ${expanded ? "expanded" : ""}`}>
-        <div className="brief-title">
-          <h2>{sample ? "工作室要求" : "顾客要求"}</h2>
-          {more && (
-            <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
-              {expanded ? "收起" : points.length > 2 ? "查看全部" : sample ? "展开" : "查看原文"}
-            </button>
-          )}
-        </div>
-        {points.length ? (
-          <ul>
-            {(expanded ? points : points.slice(0, 2)).map((point, i) => (
-              <li key={i} title={point.quote || point.textZh}>
-                {point.textZh}
-                {expanded && point.quote && point.quote !== point.textZh && (
-                  <small lang="en">{point.quote}</small>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>
-            {!arranged
-              ? "正在整理订单资料…"
-              : sample
-                ? "按工作室试构图规格生成。"
-                : "来信中暂无可核实的额外构图要求。"}
-          </p>
+        {copyState === "manual" && (
+          <textarea
+            aria-label="可手动复制的订单资料"
+            readOnly
+            value={text}
+            onFocus={(e) => e.target.select()}
+          />
         )}
       </div>
+      <div className="brief-and-photos">
+        {primaryPhotos.length > 0 && (
+          <div className="primary-photos" aria-label="本批主照片">
+            {primaryPhotos.map((p, i) => (
+              <button
+                key={p._id}
+                type="button"
+                title={p.name}
+                aria-label={"查看主照片 " + (i + 1) + " " + p.name}
+                onClick={() => setLargePhoto(p)}
+              >
+                <PrivateImage assetId={p._id} alt={p.name} />
+                <span>{primaryPhotos.length === 1 ? "主照片" : "主照 " + (i + 1)}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className={`customer-brief ${expanded ? "expanded" : ""}`}>
+          <div className="brief-title">
+            <h2>{heading}</h2>
+            {more && (
+              <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+                {expanded ? "收起" : points.length > 2 ? "查看全部" : sample ? "展开" : "查看原文"}
+              </button>
+            )}
+          </div>
+          {points.length ? (
+            <ul>
+              {(expanded ? points : points.slice(0, 2)).map((point, i) => (
+                <li key={i} title={point.quote || point.textZh}>
+                  {sample ? studioText(point.textZh) : point.textZh}
+                  {expanded && point.quote && point.quote !== point.textZh && (
+                    <small lang="en">{point.quote}</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{empty}</p>
+          )}
+        </div>
+      </div>
+      {largePhoto && (
+        <FullscreenModal open onClose={() => setLargePhoto(null)} label="主照片">
+          <figure className="primary-lightbox">
+            <PrivateImage assetId={largePhoto._id} alt={largePhoto.name} />
+            <figcaption>主照片 · {largePhoto.name}</figcaption>
+          </figure>
+        </FullscreenModal>
+      )}
     </header>
   );
 }
