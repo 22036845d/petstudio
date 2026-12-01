@@ -76,8 +76,24 @@ try {
   const end = await detail();
   assert.equal(end.candidates.find((c) => c._id === end.artwork.selectedCandidate)?.label, "B");
   assert.equal(end.sends.length, initial.sends.length);
+  stage = "freezing an explicitly sent Android reply in the isolated mailbox";
+  device("send-fixture");
+  const finalText = "My Android composition reply.";
+  await page.locator(".history article .prewrap").filter({ hasText: finalText }).first().waitFor();
+  const sent = await detail();
+  const target = await client.query(api.mail.target, { artworkId });
+  const choice = sent.candidates.find((c) => c._id === sent.artwork.selectedCandidate);
+  assert.equal(sent.sends.length, initial.sends.length + 1);
+  const attempt = sent.sends[0];
+  assert.equal(choice.label, "B");
+  assert.equal(attempt.candidateId, choice._id);
+  assert.equal(attempt.imageHash, choice.delivery?.hash ?? choice.contentHash);
+  assert.equal(attempt.sourceMessageId, target.sourceMessageId);
+  assert.equal(attempt.body, finalText);
+  assert.equal(sent.artwork.customerApproval, "pending");
+  assert.equal(await editor.inputValue(), draft);
   console.log(
-    "Two Better Auth accounts, native Android and Chrome, three candidates, two-way live selection, unchanged multiline draft and no email submission verified.",
+    "Two Better Auth accounts, native Android and Chrome, three candidates, two-way live selection, unchanged multiline draft and one explicitly submitted synthetic Android reply verified.",
   );
 } finally {
   await browser.close();

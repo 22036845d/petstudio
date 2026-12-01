@@ -135,12 +135,14 @@ function Editor({
         {chosen && <PrivateImage thumbnail key={chosen._id} candidateId={chosen._id} />}
         <TextInput
           accessibilityLabel="英文回复正文"
+          testID="reply-body"
           multiline
           style={[s.input, { minHeight: 170 }]}
           value={body}
           onChangeText={setBody}
         />
         <Button
+          testID="send-reply"
           disabled={
             task.busy || !chosen || !target?.mailboxConnected || !body.trim() || Boolean(existing)
           }

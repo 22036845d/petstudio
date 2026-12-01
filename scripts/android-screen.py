@@ -88,6 +88,17 @@ elif sys.argv[1] == "preview":
     locate("login-email", exact_id=True, seconds=140)
     locate("login-submit", exact_id=True)
     print("Hosted native bundle rendered the PetStudio sign-in form in Android Expo Go.")
+elif sys.argv[1] == "send-fixture":
+    # This mode is called only after the local backend and its synthetic fixture have been verified.
+    adb("shell", "input", "tap", *locate("放大候选 C", scroll=True))
+    adb("shell", "input", "tap", *locate("关闭对照"))
+    tap_id("reply-body", scroll=True)
+    adb("shell", "input", "keycombination", "113", "29")  # Ctrl+A
+    adb("shell", "input", "keyevent", "KEYCODE_DEL")
+    adb("shell", "input", "text", "My%sAndroid%scomposition%sreply.")
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap_id("send-reply", scroll=True)
 elif sys.argv[1] == "observe":
     locate("candidate-B-selected", exact_id=True, scroll=True)
 else:

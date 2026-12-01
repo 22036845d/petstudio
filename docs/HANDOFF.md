@@ -26,7 +26,7 @@ The [production studio](https://petstudio-lyart.vercel.app), [public example](ht
 
 - Gmail background sync is enabled on the hosted workspace. Two unattended runs completed with zero new orders. The positive import-to-three-jobs case passed with controlled inbound data. Private order replays verified real model output, and a separate explicit operator send has a confirmed Gmail Sent record.
 - Microsoft mailbox authorization and mail forwarding are paused at the operator’s request. In the current setup, customer mail must reach the connected Gmail inbox to start the automated flow.
-- Open the Expo app on an SDK 58-compatible phone using the same Convex Cloud endpoints. Verify native login, image rendering and selection synchronization while the web editor contains unsaved text.
+- The public [phone launcher](https://petstudio-lyart.vercel.app/phone) works over HTTPS without the Mac on the same Wi-Fi. An Android emulator reached its native sign-in screen. Android and Chrome also verified login and two-way selection using an isolated workspace. The remaining device check is on a physical handset.
 
 The [deployment guide](DEPLOYMENT.md) documents the environment names, callbacks and runtime setup.
 
